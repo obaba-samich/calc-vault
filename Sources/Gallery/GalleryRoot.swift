@@ -63,7 +63,7 @@ struct GalleryRoot: View {
             if folders.skipped > 0 {
                 lines.append(folders.skipped == 1 ? "1 file isn't a photo or video and was skipped." : "\(folders.skipped) files aren't photos or videos and were skipped.")
             }
-            if summary.added > 0 { lines.append("The originals are still in Files.") }
+            if summary.added > 0 { lines.append(folders.zipped ? "The zip and the originals are still in Files." : "The originals are still in Files.") }
         }
         if !summary.originals.isEmpty {
             lines.append("Remove the originals from Photos? They stay in Photos' own Recently Deleted for 30 days unless you empty it.")

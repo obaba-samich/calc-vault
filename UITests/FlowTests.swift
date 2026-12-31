@@ -21,8 +21,8 @@ final class FlowTests: XCTestCase {
     private var display: String { app.staticTexts["display"].label }
     private var cells: XCUIElementQuery { app.descendants(matching: .any).matching(identifier: "cell") }
 
-    private func setUpCode(_ code: String) {
-        app.launchArguments = ["-reset", "-demo"]
+    private func setUpCode(_ code: String, _ extra: String...) {
+        app.launchArguments = ["-reset", "-demo"] + extra
         app.launch()
         XCTAssertTrue(app.buttons["pad.1"].waitForExistence(timeout: 20))
         shot("01-setup")
@@ -131,6 +131,62 @@ final class FlowTests: XCTestCase {
         app.buttons["lock"].tap()
         XCTAssertTrue(app.buttons["key.7"].waitForExistence(timeout: 5))
         XCTAssertEqual(display, "0")
+    }
+
+    private func inPicker(_ name: String) -> XCUIElement {
+        app.cells.matching(NSPredicate(format: "label BEGINSWITH %@ OR identifier BEGINSWITH %@", name, name)).firstMatch
+    }
+
+    /// Goes to On My iPhone in the Files screen, wherever it opened.
+    private func find(_ name: String) -> XCUIElement {
+        let item = inPicker(name)
+        if !item.waitForExistence(timeout: 10) {
+            for place in ["Browse", "On My iPhone"] {
+                let step = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", place)).firstMatch
+                if !item.exists, step.waitForExistence(timeout: 5) { step.tap(); sleep(2) }
+            }
+        }
+        XCTAssertTrue(item.waitForExistence(timeout: 10), app.debugDescription)
+        return item
+    }
+
+    private func addMenu(_ choice: String) {
+        sleep(2)
+        // XCTest finds no hit point for a menu in the toolbar, so tap where it is.
+        app.buttons["add"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons[choice].waitForExistence(timeout: 5))
+        sleep(1)
+        app.buttons[choice].tap()
+    }
+
+    /// A signature that can't open folders: the app explains, and takes the zip and single files instead.
+    func testZipImport() {
+        setUpCode("0258", "-foreign-signature")
+        openLibrary("0258")
+        addMenu("Import Folder as Album")
+        XCTAssertTrue(app.alerts["Import a Folder"].waitForExistence(timeout: 5))
+        shot("40-zip-help")
+        app.alerts.buttons["Choose Zip"].tap()
+        let zip = find("Holiday")
+        shot("41-zip-picker")
+        zip.tap()
+        let finished = app.alerts["Import finished"]
+        if !finished.waitForExistence(timeout: 10), app.buttons["Open"].firstMatch.exists { app.buttons["Open"].firstMatch.tap() }
+        XCTAssertTrue(finished.waitForExistence(timeout: 20))
+        shot("42-zip-finished")
+        XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS '3 items are now hidden here, in 2 new albums.'")).firstMatch.exists)
+        app.alerts.buttons["OK"].tap()
+
+        addMenu("Choose Files")
+        find("solo").tap()
+        shot("43-file-picker")
+        if app.buttons["Open"].firstMatch.waitForExistence(timeout: 4) { app.buttons["Open"].firstMatch.tap() }
+        sleep(4)
+        cells.element(boundBy: 0).tap()
+        let position = app.staticTexts["viewer.position"]
+        XCTAssertTrue(position.waitForExistence(timeout: 5))
+        XCTAssertTrue(position.label.contains("of 44"), position.label)
+        shot("44-file-imported")
     }
 
     /// The workflow puts "Holiday" (2 photos, and 1 more in "Beach") in the simulator's Files app first.

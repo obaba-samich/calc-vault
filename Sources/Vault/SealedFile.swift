@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 enum VaultError: LocalizedError {
-    case damaged, shortRead, unsupported, keychain(OSStatus), noKey, saveFailed
+    case damaged, shortRead, unsupported, keychain(OSStatus), noKey, saveFailed, lockedZip
 
     var errorDescription: String? {
         switch self {
@@ -11,6 +11,7 @@ enum VaultError: LocalizedError {
         case .unsupported: return "This kind of file isn't supported."
         case .keychain(let status): return "The keychain refused the request (\(status))."
         case .noKey: return "The key for this library is missing."
+        case .lockedZip: return "The zip has a password. Unzip it in the Files app first."
         case .saveFailed: return "Couldn't save. The phone may be out of space."
         }
     }

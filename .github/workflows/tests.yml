@@ -4,7 +4,10 @@ on:
     inputs:
       suites:
         description: Which suites to run
-        default: '["unit", "gallery", "locking", "folders"]'
+        default: '["unit", "gallery", "locking", "folders", "zip"]'
+      signed_as:
+        description: Pretend the app is signed under this app ID (com.example.other)
+        default: ''
 jobs:
   test:
     runs-on: macos-15
@@ -16,7 +19,8 @@ jobs:
     name: ${{ matrix.name }}
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
-      ONLY: ${{ matrix.name == 'unit' && 'CalculatorTests' || matrix.name == 'gallery' && 'CalculatorUITests/FlowTests/testGallery' || matrix.name == 'folders' && 'CalculatorUITests/FlowTests/testFolderImport' || 'CalculatorUITests/FlowTests/testDecoyLockingAndRelaunch' }}
+      SIGNED_AS: ${{ inputs.signed_as }}
+      ONLY: ${{ matrix.name == 'unit' && 'CalculatorTests' || matrix.name == 'gallery' && 'CalculatorUITests/FlowTests/testGallery' || matrix.name == 'folders' && 'CalculatorUITests/FlowTests/testFolderImport' || matrix.name == 'zip' && 'CalculatorUITests/FlowTests/testZipImport' || 'CalculatorUITests/FlowTests/testDecoyLockingAndRelaunch' }}
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
@@ -28,13 +32,17 @@ jobs:
           UDID=$(xcrun simctl list devices available | grep -E "^\s+iPhone 16 Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}")
           echo "UDID=$UDID" >> $GITHUB_ENV
           xcrun simctl boot "$UDID"
+          if [ -n "$SIGNED_AS" ]; then
+            /usr/libexec/PlistBuddy -c "Add :application-identifier string ABCDE12345.$SIGNED_AS" "$PWD/other.entitlements"
+            extra="CODE_SIGN_ENTITLEMENTS=$PWD/other.entitlements"
+          fi
           xcodebuild -project Calculator.xcodeproj -scheme Calculator -configuration Debug \
-            -destination "id=$UDID" -derivedDataPath build \
+            -destination "id=$UDID" -derivedDataPath build $extra \
             CODE_SIGN_IDENTITY="-" build-for-testing > build.log 2>&1 || true
           grep -E "(error|warning): " build.log | sort -u | head -80 || true
           grep -q "TEST BUILD SUCCEEDED" build.log
       - name: Put a folder in the Files app
-        if: matrix.name == 'folders'
+        if: matrix.name == 'folders' || matrix.name == 'zip'
         run: |
           xcrun simctl bootstatus "$UDID" -b > /dev/null
           xcrun simctl launch "$UDID" com.apple.DocumentsApp && sleep 10
@@ -44,6 +52,10 @@ jobs:
           mkdir -p "$files/Holiday/Beach"
           icon=$(find Sources -name "*.png" | head -1)
           cp "$icon" "$files/Holiday/one.png"; cp "$icon" "$files/Holiday/two.png"; cp "$icon" "$files/Holiday/Beach/three.png"
+          if [ "${{ matrix.name }}" = zip ]; then
+            ditto -c -k --keepParent "$files/Holiday" "$files/Holiday.zip" && rm -r "$files/Holiday"
+            cp "$icon" "$files/solo.png"
+          fi
           find "$files"
       - name: Test
         run: |

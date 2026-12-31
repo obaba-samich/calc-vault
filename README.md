@@ -9,7 +9,7 @@ An iPhone calculator that hides a photo and video gallery. It works as a normal 
 - **Viewer:** swipe between items, pinch or double-tap to zoom, filmstrip, pull down to close, swipe up for info, slideshow.
 - **Videos:** start by themselves, loop, scrub, 0.25× to 2× speed, double-tap the sides to skip 10 seconds, hold for 2×, save a frame.
 - **Live Photos and GIFs** play too.
-- **Importing:** from Photos (originals, with an offer to remove them there afterwards), camera, Files or the clipboard. Whole folders from Files become albums, one per folder, subfolders included.
+- **Importing:** from Photos (originals, with an offer to remove them there afterwards), camera, Files or the clipboard. Whole folders from Files, or zips of them, become albums, one per folder, subfolders included. (iOS only allows picking folders directly when the app is signed under its own bundle ID. Zips always work.)
 - **Hiding:** locks when you leave, shows a calculator in the app switcher, can lock when placed face down, and can have a decoy library with its own code.
 
 ## How it's stored

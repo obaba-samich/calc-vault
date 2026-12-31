@@ -24,6 +24,7 @@ struct ImportSummary: Identifiable {
     struct FolderResult {
         var albums = 0
         var skipped = 0
+        var zipped = false
         var stopped = false
     }
 
@@ -45,6 +46,28 @@ extension VaultStore {
             result.reason = scan.reason
             return scan.files.map { ImportFetch.job(file: $0.url, folder: $0.folder, root: $0.root) }
         }
+    }
+
+    /// Files picked in Files. The folders inside a zip become albums, unless everything goes into `album`.
+    func importFiles(_ urls: [URL], album: UUID? = nil) async {
+        await runImport(album: album) { result in
+            var jobs: [ImportJob] = []
+            for url in urls {
+                guard url.pathExtension.lowercased() == "zip" else { jobs.append(ImportFetch.job(file: url)); continue }
+                var found = result.folders ?? .init(zipped: true)
+                do {
+                    let scan = try await Task.detached(priority: .userInitiated) { try ZipScan(url) }.value
+                    found.skipped += scan.skipped
+                    jobs += scan.files.map { ImportFetch.job($0.entry, in: scan.archive, folder: album == nil ? $0.folder : nil) }
+                } catch {
+                    result.failed += 1
+                    result.reason = error.localizedDescription
+                }
+                result.folders = found
+            }
+            return jobs
+        }
+        urls.forEach(Temporary.discard)
     }
 
     private func runImport(album: UUID? = nil, find: (inout ImportSummary) async -> [ImportJob]) async {
@@ -128,10 +151,24 @@ enum ImportFetch {
 
     static func job(file url: URL, folder: FolderScan.Folder? = nil, root: URL? = nil) -> ImportJob {
         ImportJob(folder: folder) {
+            if Temporary.owns(url) { return ImportSource(main: try take(url, moving: true)) }
             let owner = root ?? url
             let scoped = owner.startAccessingSecurityScopedResource()
             defer { if scoped { owner.stopAccessingSecurityScopedResource() } }
             return ImportSource(main: try NSFileCoordinator().read(url) { try take($0, moving: false) })
+        }
+    }
+
+    static func job(_ entry: ZipArchive.Entry, in archive: ZipArchive, folder: FolderScan.Folder?) -> ImportJob {
+        ImportJob(folder: folder) {
+            let work = Temporary.folder()
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            let target = work.appendingPathComponent((entry.path as NSString).lastPathComponent)
+            do { try archive.extract(entry, to: target) } catch {
+                try? FileManager.default.removeItem(at: work)
+                throw error
+            }
+            return ImportSource(main: target)
         }
     }
 

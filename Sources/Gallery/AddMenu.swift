@@ -9,8 +9,11 @@ struct AddMenu: View {
     var album: UUID?
     @State private var showsPhotos = false
     @State private var showsCamera = false
-    @State private var showsFiles = false
-    @State private var picksFolders = false
+    @State private var picking: FilePicker.Kind?
+    @State private var picked: (kind: FilePicker.Kind, urls: [URL])?
+    @State private var cancelled = false
+    @State private var lastKind = FilePicker.Kind.files
+    @State private var showsZipHelp = false
 
     var body: some View {
         Menu {
@@ -18,9 +21,11 @@ struct AddMenu: View {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button("Camera", systemImage: "camera") { showsCamera = true }
             }
-            Button("Choose Files", systemImage: "folder") { picksFolders = false; showsFiles = true }
+            Button("Choose Files", systemImage: "folder") { picking = album == nil ? .files : .filesOnly }
             if album == nil {
-                Button("Import Folder as Album", systemImage: "rectangle.stack.badge.plus") { picksFolders = true; showsFiles = true }
+                Button("Import Folder as Album", systemImage: "rectangle.stack.badge.plus") {
+                    if Signing.allowsFolders { picking = .folder } else { showsZipHelp = true }
+                }
             }
             Button("Paste", systemImage: "doc.on.clipboard") {
                 let jobs = UIPasteboard.general.itemProviders.map { ImportFetch.job($0) }
@@ -46,17 +51,38 @@ struct AddMenu: View {
             }
             .ignoresSafeArea()
         }
-        .fileImporter(isPresented: $showsFiles, allowedContentTypes: picksFolders ? [.folder] : [.image, .movie], allowsMultipleSelection: true) { result in
-            switch result {
-            case .success(let urls):
-                if picksFolders {
-                    let store = store
-                    Task { await store.importFolders(urls) }
-                } else {
-                    run(urls.map { ImportFetch.job(file: $0) })
-                }
-            case .failure(let error): store.message = error.localizedDescription
+        .sheet(item: $picking, onDismiss: afterPicking) { kind in
+            FilePicker(kind: kind) { urls in
+                picked = urls.map { (kind, $0) }
+                cancelled = urls == nil
+                picking = nil
             }
+            .ignoresSafeArea()
+            .interactiveDismissDisabled()
+            .onAppear { lastKind = kind }
+        }
+        .alert("Import a Folder", isPresented: $showsZipHelp) {
+            Button("Choose Zip") { picking = .zip }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Because of how this app was signed, iOS won't let it open folders. A zip works instead: in the Files app, hold the folder and tap Compress. Then come back here and choose the zip.")
+        }
+    }
+
+    /// Waits until the Files screen is gone, so messages about the import can appear.
+    private func afterPicking() {
+        let (choice, wasCancelled) = (picked, cancelled)
+        picked = nil
+        cancelled = false
+        guard let (kind, urls) = choice, !urls.isEmpty else {
+            // Closed without an answer: iOS refused to hand the choice over.
+            if wasCancelled { return }
+            if lastKind == .folder { showsZipHelp = true } else { store.message = "iOS didn't hand over what you picked. Please try again." }
+            return
+        }
+        let store = store, album = album
+        Task {
+            if kind == .folder { await store.importFolders(urls) } else { await store.importFiles(urls, album: album) }
         }
     }
 

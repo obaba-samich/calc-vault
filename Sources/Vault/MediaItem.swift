@@ -80,5 +80,20 @@ struct BlobStore: Sendable {
 enum Temporary {
     static var root: URL { FileManager.default.temporaryDirectory.appendingPathComponent("work", isDirectory: true) }
     static func folder() -> URL { root.appendingPathComponent(UUID().uuidString, isDirectory: true) }
-    static func wipe() { try? FileManager.default.removeItem(at: root) }
+
+    /// Where iOS puts copies of files picked in Files.
+    private static var inboxes: [URL] {
+        let files = FileManager.default
+        return ((try? files.contentsOfDirectory(at: files.temporaryDirectory, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.lastPathComponent.hasSuffix("-Inbox") }
+    }
+
+    /// True only for the app's own throwaway copies. Anything else is the person's file and must never be moved or deleted.
+    static func owns(_ url: URL) -> Bool {
+        let path = url.resolvingSymlinksInPath().path
+        return ([root] + inboxes).contains { path.hasPrefix($0.resolvingSymlinksInPath().path + "/") }
+    }
+
+    static func discard(_ url: URL) { if owns(url) { try? FileManager.default.removeItem(at: url) } }
+    static func wipe() { ([root] + inboxes).forEach { try? FileManager.default.removeItem(at: $0) } }
 }

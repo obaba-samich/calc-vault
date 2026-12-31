@@ -57,7 +57,7 @@ struct FolderScan: Sendable {
                 if values?.isPackage == true { skipped += 1 }
                 continue
             }
-            if Self.isMedia(url) { found[url.deletingLastPathComponent(), default: []].append(url) } else { skipped += 1 }
+            if Self.isMedia(url.pathExtension) { found[url.deletingLastPathComponent(), default: []].append(url) } else { skipped += 1 }
         }
         errors.forEach { note($0) }
 
@@ -70,8 +70,8 @@ struct FolderScan: Sendable {
         }
     }
 
-    private static func isMedia(_ url: URL) -> Bool {
-        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+    static func isMedia(_ pathExtension: String) -> Bool {
+        guard let type = UTType(filenameExtension: pathExtension) else { return false }
         return type.conforms(to: .image) || type.conforms(to: .audiovisualContent) && !type.conforms(to: .audio)
     }
 }
