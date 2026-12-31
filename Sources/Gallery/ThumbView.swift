@@ -31,7 +31,7 @@ struct GridCell: View {
     var body: some View {
         ThumbView(id: item.id)
             .aspectRatio(1, contentMode: .fit)
-            .overlay(alignment: .bottom) { if !compact { badges } }
+            .overlay(alignment: .bottom) { if !compact, hasBadge { badges } }
             .overlay { if selected { Color.white.opacity(0.3) } }
             .overlay(alignment: .topTrailing) {
                 if selecting {
@@ -45,6 +45,8 @@ struct GridCell: View {
             }
             .contentShape(Rectangle())
     }
+
+    private var hasBadge: Bool { item.favorite || item.kind != .photo || daysLeft != nil }
 
     private var badges: some View {
         HStack(spacing: 4) {
