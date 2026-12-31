@@ -5,7 +5,7 @@ permissions:
   contents: write
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel # shorter queue than the arm64 pool
     timeout-minutes: 25
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
