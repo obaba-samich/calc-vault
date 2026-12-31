@@ -18,7 +18,8 @@ final class VaultStore {
 
     let importer = ImportProgress()
     var summary: ImportSummary?
-    @ObservationIgnored var whenImportEnds: (() -> Void)?
+    /// Set while the library is locked but still importing.
+    @ObservationIgnored var whenImportEnds: ((ImportSummary?) -> Void)?
 
     @ObservationIgnored private var byID: [UUID: MediaItem] = [:]
     @ObservationIgnored private let thumbs = NSCache<NSUUID, UIImage>()
@@ -53,6 +54,8 @@ final class VaultStore {
             if let sealed = try? Data(contentsOf: url),
                let plain = try? AES.GCM.open(AES.GCM.SealedBox(combined: sealed), using: vault.key),
                let index = try? JSONDecoder().decode(VaultIndex.self, from: plain) {
+                // Recovered from the backup: put it back in place, or the next save would back up the damaged file.
+                if url == backup { try sealed.write(to: current, options: .atomic) }
                 return index
             }
         }
