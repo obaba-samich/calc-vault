@@ -1,11 +1,12 @@
-import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
-/// The Files screen.
-struct FilePicker: UIViewControllerRepresentable {
-    enum Kind: Identifiable {
+/// The Files screen. Shown through UIKit and kept alive here, because iOS closes the screen first
+/// and only then hands over what was picked. A SwiftUI sheet is torn down by that point.
+@MainActor
+final class FilePicker: NSObject, UIDocumentPickerDelegate {
+    enum Kind {
         case files, filesOnly, zip, folder
-        var id: Self { self }
         var types: [UTType] {
             switch self {
             case .files: [.image, .movie, .zip]
@@ -16,28 +17,59 @@ struct FilePicker: UIViewControllerRepresentable {
         }
     }
 
-    let kind: Kind
-    /// nil when cancelled.
-    let done: ([URL]?) -> Void
+    enum Answer {
+        case picked([URL])
+        /// The screen closed and nothing came. If it still comes later, `picked` follows.
+        case nothing
+    }
 
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+    private static var current: FilePicker?
+    private let picker: UIDocumentPickerViewController
+    private let answer: (Answer) -> Void
+    private var isDone = false
+
+    static func show(_ kind: Kind, answer: @escaping (Answer) -> Void) {
+        let new = FilePicker(kind, answer)
+        current = new
+        Task { await new.present() }
+    }
+
+    private init(_ kind: Kind, _ answer: @escaping (Answer) -> Void) {
         // Files come in as copies. Opening them in place needs a bookmark that iOS refuses to an app
         // re-signed under another app's ID, and then the choice silently never arrives. Folders can't be copied.
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: kind.types, asCopy: kind != .folder)
+        picker = UIDocumentPickerViewController(forOpeningContentTypes: kind.types, asCopy: kind != .folder)
+        self.answer = answer
+        super.init()
         picker.allowsMultipleSelection = true
-        picker.delegate = context.coordinator
-        return picker
+        picker.delegate = self
     }
 
-    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
-    func makeCoordinator() -> Coordinator { Coordinator(done: done) }
+    private func present() async {
+        guard let root = UIApplication.shared.keyRoot else { return }
+        // The menu or alert that led here may still be closing.
+        for _ in 0..<20 where root.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(50)) }
+        var top = root
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        top.present(picker, animated: true)
 
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let done: ([URL]?) -> Void
-        init(done: @escaping ([URL]?) -> Void) { self.done = done }
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { done(urls) }
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { done(nil) }
+        await waitUntilClosed()
+        try? await Task.sleep(for: .seconds(4))
+        if !isDone, Self.current === self { answer(.nothing) }
     }
+
+    private func waitUntilClosed() async {
+        while picker.presentingViewController != nil { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        isDone = true
+        Task {
+            await waitUntilClosed() // so messages about the import can appear
+            answer(urls.isEmpty ? .nothing : .picked(urls))
+        }
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { isDone = true }
 }
 
 /// Whether iOS will let this copy of the app open folders.

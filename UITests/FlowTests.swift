@@ -171,7 +171,7 @@ final class FlowTests: XCTestCase {
         shot("41-zip-picker")
         zip.tap()
         let finished = app.alerts["Import finished"]
-        if !finished.waitForExistence(timeout: 10), app.buttons["Open"].firstMatch.exists { app.buttons["Open"].firstMatch.tap() }
+        if app.buttons["Open"].firstMatch.waitForExistence(timeout: 4) { app.buttons["Open"].firstMatch.tap() }
         XCTAssertTrue(finished.waitForExistence(timeout: 20))
         shot("42-zip-finished")
         XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS '3 items are now hidden here, in 2 new albums.'")).firstMatch.exists)

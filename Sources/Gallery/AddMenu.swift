@@ -9,10 +9,6 @@ struct AddMenu: View {
     var album: UUID?
     @State private var showsPhotos = false
     @State private var showsCamera = false
-    @State private var picking: FilePicker.Kind?
-    @State private var picked: (kind: FilePicker.Kind, urls: [URL])?
-    @State private var cancelled = false
-    @State private var lastKind = FilePicker.Kind.files
     @State private var showsZipHelp = false
 
     var body: some View {
@@ -21,10 +17,10 @@ struct AddMenu: View {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button("Camera", systemImage: "camera") { showsCamera = true }
             }
-            Button("Choose Files", systemImage: "folder") { picking = album == nil ? .files : .filesOnly }
+            Button("Choose Files", systemImage: "folder") { pick(album == nil ? .files : .filesOnly) }
             if album == nil {
                 Button("Import Folder as Album", systemImage: "rectangle.stack.badge.plus") {
-                    if Signing.allowsFolders { picking = .folder } else { showsZipHelp = true }
+                    if Signing.allowsFolders { pick(.folder) } else { showsZipHelp = true }
                 }
             }
             Button("Paste", systemImage: "doc.on.clipboard") {
@@ -51,38 +47,24 @@ struct AddMenu: View {
             }
             .ignoresSafeArea()
         }
-        .sheet(item: $picking, onDismiss: afterPicking) { kind in
-            FilePicker(kind: kind) { urls in
-                picked = urls.map { (kind, $0) }
-                cancelled = urls == nil
-                picking = nil
-            }
-            .ignoresSafeArea()
-            .interactiveDismissDisabled()
-            .onAppear { lastKind = kind }
-        }
         .alert("Import a Folder", isPresented: $showsZipHelp) {
-            Button("Choose Zip") { picking = .zip }
+            Button("Choose Zip") { pick(.zip) }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Because of how this app was signed, iOS won't let it open folders. A zip works instead: in the Files app, hold the folder and tap Compress. Then come back here and choose the zip.")
         }
     }
 
-    /// Waits until the Files screen is gone, so messages about the import can appear.
-    private func afterPicking() {
-        let (choice, wasCancelled) = (picked, cancelled)
-        picked = nil
-        cancelled = false
-        guard let (kind, urls) = choice, !urls.isEmpty else {
-            // Closed without an answer: iOS refused to hand the choice over.
-            if wasCancelled { return }
-            if lastKind == .folder { showsZipHelp = true } else { store.message = "iOS didn't hand over what you picked. Please try again." }
-            return
-        }
+    private func pick(_ kind: FilePicker.Kind) {
         let store = store, album = album
-        Task {
-            if kind == .folder { await store.importFolders(urls) } else { await store.importFiles(urls, album: album) }
+        FilePicker.show(kind) { answer in
+            switch answer {
+            case .picked(let urls):
+                showsZipHelp = false
+                Task { if kind == .folder { await store.importFolders(urls) } else { await store.importFiles(urls, album: album) } }
+            case .nothing where kind == .folder: showsZipHelp = true
+            case .nothing: store.message = "iOS didn't hand over what you picked. Please try again."
+            }
         }
     }
 
