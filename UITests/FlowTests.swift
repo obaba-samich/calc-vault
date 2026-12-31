@@ -26,6 +26,7 @@ final class FlowTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["pad.1"].waitForExistence(timeout: 20))
         shot("01-setup")
+        app.buttons["\(code.count) digits"].tap()
         pad(code)
         XCTAssertTrue(app.staticTexts["Type It Again"].waitForExistence(timeout: 5))
         pad(code)
