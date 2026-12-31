@@ -1,0 +1,197 @@
+import CoreMotion
+import SwiftUI
+
+@MainActor @Observable
+final class AppState {
+    enum Screen { case setup, calculator, gallery }
+
+    private(set) var screen: Screen = .calculator
+    private(set) var gallery: GalleryModel?
+    let passcodes = Passcodes()
+    let calculator = CalculatorModel()
+    var problem: String?
+
+    @ObservationIgnored private var attempt: Task<Void, Never>?
+    @ObservationIgnored private var leftAt: Date?
+    /// A library that was locked while still importing. Reopening it must reuse the same object.
+    @ObservationIgnored private var busyStores: [UUID: VaultStore] = [:]
+    @ObservationIgnored private let shield = PrivacyShield()
+    @ObservationIgnored private let motion = CMMotionManager()
+
+    init() {
+        refresh()
+        let center = NotificationCenter.default
+        func on(_ name: Notification.Name, _ action: @escaping @MainActor (AppState) -> Void) {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { if let self { action(self) } }
+            }
+        }
+        on(UIApplication.willResignActiveNotification) { $0.resignActive() }
+        on(UIApplication.didEnterBackgroundNotification) { $0.enterBackground() }
+        on(UIApplication.didBecomeActiveNotification) { $0.becomeActive() }
+    }
+
+    private func refresh() {
+        guard passcodes.status != .ready else { return }
+        passcodes.load()
+        if passcodes.status == .needsSetup { screen = .setup }
+    }
+
+    func finishSetup() { withAnimation { screen = .calculator } }
+
+    // MARK: Opening
+
+    func keyPressed(_ key: CalcKey) {
+        attempt?.cancel()
+        let onEquals = Prefs.bool(Prefs.needsEquals)
+        switch key {
+        case .digit where !onEquals: tryCode(calculator.typed, waitForMore: true)
+        case .equals:
+            if onEquals { tryCode(calculator.typed, waitForMore: false) }
+            calculator.forgetTyped()
+        default: break
+        }
+    }
+
+    private func tryCode(_ code: String, waitForMore: Bool) {
+        refresh()
+        guard passcodes.hasCode(ofLength: code.count) else { return }
+        attempt = Task {
+            guard let vault = await passcodes.unlock(code), !Task.isCancelled else { return }
+            // If a longer code exists, this one could be its beginning: give the next digit a moment.
+            if waitForMore, passcodes.hasLongerCode(than: code.count) {
+                try? await Task.sleep(for: .milliseconds(700))
+                guard !Task.isCancelled else { return }
+            }
+            await open(vault)
+        }
+    }
+
+    func unlockWithFace() {
+        guard Prefs.bool(Prefs.quickUnlock) else { return }
+        Task { if let vault = await passcodes.unlockWithBiometrics() { await open(vault) } }
+    }
+
+    func open(_ vault: UnlockedVault) async {
+        guard screen != .gallery else { return }
+        do {
+            let store: VaultStore
+            if let busy = busyStores[vault.record.id] { store = busy } else { store = try await VaultStore.open(vault) }
+            #if DEBUG
+            await DemoData.fillIfAsked(store)
+            #endif
+            guard screen != .gallery else { return }
+            busyStores[vault.record.id] = nil
+            gallery = GalleryModel(store: store, app: self)
+            withAnimation(.snappy(duration: 0.3)) { screen = .gallery }
+            calculator.reset()
+            watchFaceDown()
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    // MARK: Locking
+
+    func lock(animated: Bool = true) {
+        guard screen == .gallery, let gallery else { return }
+        let store = gallery.store
+        gallery.viewer?.stop()
+        if store.importer.isRunning {
+            busyStores[store.vault.record.id] = store
+            store.whenImportEnds = { [weak self] in self?.busyStores[store.vault.record.id] = nil }
+        }
+        UIApplication.shared.keyRoot?.dismiss(animated: false)
+        calculator.reset()
+        withAnimation(animated ? .snappy(duration: 0.3) : nil) { screen = .calculator }
+        self.gallery = nil
+        if busyStores.isEmpty { Temporary.wipe() }
+        stopWatchingFaceDown()
+    }
+
+    /// Erases the open library. Erasing the main one starts the app over.
+    func eraseOpenLibrary() {
+        guard let gallery else { return }
+        let record = gallery.store.vault.record
+        do {
+            if record.role == .main { for other in passcodes.records where other.id != record.id { try passcodes.remove(other.id) } }
+            try passcodes.remove(record.id)
+            gallery.store.importer.cancelled = true
+            lock()
+            if record.role == .main { UserDefaults.standard.set(false, forKey: Prefs.quickUnlock) }
+            if passcodes.status == .needsSetup { withAnimation { screen = .setup } }
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    private func resignActive() {
+        if screen == .gallery { shield.show() }
+    }
+
+    private func enterBackground() {
+        leftAt = .now
+        if UserDefaults.standard.integer(forKey: Prefs.lockDelay) == 0 { lock(animated: false) }
+    }
+
+    private func becomeActive() {
+        refresh()
+        if let leftAt, Date.now.timeIntervalSince(leftAt) >= Double(UserDefaults.standard.integer(forKey: Prefs.lockDelay)) {
+            lock(animated: false)
+        }
+        leftAt = nil
+        shield.hide()
+    }
+
+    // MARK: Face down
+
+    func watchFaceDown() {
+        stopWatchingFaceDown()
+        guard screen == .gallery, Prefs.bool(Prefs.lockFaceDown), motion.isAccelerometerAvailable else { return }
+        // Both signals are needed, or reading in bed with the phone overhead would lock it.
+        UIDevice.current.isProximityMonitoringEnabled = true
+        motion.accelerometerUpdateInterval = 0.2
+        motion.startAccelerometerUpdates(to: .main) { [weak self] data, _ in
+            guard let z = data?.acceleration.z, z > 0.85 else { return }
+            MainActor.assumeIsolated { if UIDevice.current.proximityState { self?.lock(animated: false) } }
+        }
+    }
+
+    private func stopWatchingFaceDown() {
+        motion.stopAccelerometerUpdates()
+        UIDevice.current.isProximityMonitoringEnabled = false
+    }
+}
+
+/// A calculator on its own window above everything, including sheets, so the app switcher
+/// never shows the gallery.
+@MainActor
+final class PrivacyShield {
+    private var window: UIWindow?
+
+    func show() {
+        guard window == nil, let scene = UIApplication.shared.mainScene else { return }
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = .alert + 1
+        window.rootViewController = UIHostingController(rootView: CalculatorView(model: CalculatorModel()))
+        window.isHidden = false
+        self.window = window
+    }
+
+    func hide() {
+        window?.isHidden = true
+        window = nil
+    }
+}
+
+extension UIApplication {
+    var mainScene: UIWindowScene? { connectedScenes.compactMap { $0 as? UIWindowScene }.first }
+    var keyRoot: UIViewController? {
+        mainScene?.windows.first { $0.windowLevel == .normal }?.rootViewController
+    }
+    var topController: UIViewController? {
+        var top = keyRoot
+        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+        return top
+    }
+}

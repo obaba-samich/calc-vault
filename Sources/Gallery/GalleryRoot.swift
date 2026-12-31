@@ -1,0 +1,107 @@
+import SwiftUI
+
+struct GalleryRoot: View {
+    @Environment(AppState.self) private var app
+    @Environment(GalleryModel.self) private var gallery
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        @Bindable var gallery = gallery
+        @Bindable var store = store
+        ZStack {
+            TabView {
+                LibraryView().tabItem { Label("Library", systemImage: "photo.on.rectangle.angled") }
+                AlbumsView().tabItem { Label("Albums", systemImage: "rectangle.stack.fill") }
+                SettingsView().tabItem { Label("Settings", systemImage: "gearshape.fill") }
+            }
+            .accessibilityHidden(gallery.viewer != nil)
+
+            if let viewer = gallery.viewer {
+                ViewerView(model: viewer)
+                    .id(viewer.id)
+                    .transition(.scale(scale: 0.2, anchor: viewer.anchor).combined(with: .opacity))
+                    .zIndex(1)
+            }
+            overlays.zIndex(2)
+        }
+        .tint(.orange)
+        .sheet(item: $gallery.albumPicker) { AlbumPicker(ids: $0.ids) }
+        .confirmationDialog("Delete for good?", isPresented: present($gallery.toDelete), titleVisibility: .visible, presenting: gallery.toDelete) { selection in
+            Button(selection.ids.count == 1 ? "Delete Item" : "Delete \(selection.ids.count) Items", role: .destructive) {
+                withAnimation { store.deleteForever(Set(selection.ids)) }
+            }
+        } message: { _ in Text("This can't be undone.") }
+        .alert("Import finished", isPresented: present($store.summary), presenting: store.summary) { summary in
+            if summary.originals.isEmpty {
+                Button("OK") {}
+            } else {
+                Button("Remove from Photos", role: .destructive) { Task { await store.removeOriginals(summary.originals) } }
+                Button("Keep Originals", role: .cancel) {}
+            }
+        } message: { Text(text(for: $0)) }
+        .alert("Heads up", isPresented: present($store.message), presenting: store.message) { _ in
+            Button("OK") {}
+        } message: { Text($0) }
+    }
+
+    private func present<T>(_ value: Binding<T?>) -> Binding<Bool> {
+        Binding(get: { value.wrappedValue != nil }, set: { if !$0 { value.wrappedValue = nil } })
+    }
+
+    private func text(for summary: ImportSummary) -> String {
+        var lines: [String] = []
+        if summary.added > 0 { lines.append(summary.added == 1 ? "1 item is now hidden here." : "\(summary.added) items are now hidden here.") }
+        if summary.failed > 0 { lines.append("\(summary.failed) couldn't be imported. \(summary.reason ?? "")") }
+        if !summary.originals.isEmpty {
+            lines.append("Remove the originals from Photos? They stay in Photos' own Recently Deleted for 30 days unless you empty it.")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    @ViewBuilder
+    private var overlays: some View {
+        VStack {
+            if let notice = gallery.notice {
+                Text(notice).font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 18).padding(.vertical, 11)
+                    .background(.regularMaterial, in: Capsule())
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            Spacer()
+            if store.importer.isRunning {
+                ImportBanner(progress: store.importer).padding(.bottom, 64)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .padding(.top, 6)
+        .animation(.snappy, value: store.importer.isRunning)
+        if let busy = gallery.busy {
+            VStack(spacing: 14) {
+                ProgressView().controlSize(.large)
+                Text(busy).font(.subheadline)
+            }
+            .padding(26)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        }
+    }
+}
+
+private struct ImportBanner: View {
+    let progress: ImportProgress
+
+    var body: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text("Hiding \(min(progress.done + 1, progress.total)) of \(progress.total)").font(.subheadline.weight(.semibold))
+                ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
+            }
+            Button { progress.cancelled = true } label: {
+                Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary)
+            }
+            .accessibilityLabel("Stop importing")
+        }
+        .padding(14)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .padding(.horizontal, 16)
+    }
+}

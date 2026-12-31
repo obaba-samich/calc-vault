@@ -1,0 +1,146 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppState.self) private var app
+    @Environment(GalleryModel.self) private var gallery
+    @Environment(VaultStore.self) private var store
+
+    @AppStorage(Prefs.lockDelay) private var lockDelay = 0
+    @AppStorage(Prefs.needsEquals) private var needsEquals = false
+    @AppStorage(Prefs.lockFaceDown) private var lockFaceDown = false
+    @AppStorage(Prefs.quickUnlock) private var quickUnlock = false
+    @AppStorage(Prefs.muted) private var muted = true
+    @AppStorage(Prefs.autoplay) private var autoplay = true
+    @AppStorage(Prefs.loop) private var loop = true
+    @AppStorage(Prefs.afterImport) private var afterImport = "ask"
+
+    @State private var sheet: CodeSheet?
+    @State private var erasing = false
+    @State private var removingDecoy = false
+
+    private enum CodeSheet: Identifiable {
+        case change, decoy
+        var id: Self { self }
+    }
+
+    private var hasDecoy: Bool { app.passcodes.records.contains { $0.role == .decoy } }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Button("Change Code") { sheet = .change }
+                    Picker("Open Library", selection: $needsEquals) {
+                        Text("When code is typed").tag(false)
+                        Text("After pressing =").tag(true)
+                    }
+                    if gallery.isMain, Passcodes.biometricsAvailable {
+                        Toggle("Face ID", isOn: Binding(get: { quickUnlock }, set: setQuickUnlock))
+                    }
+                } header: { Text("Code") } footer: {
+                    if gallery.isMain, Passcodes.biometricsAvailable { Text("With Face ID on, hold the = key to open your library.") }
+                }
+
+                Section {
+                    Picker("Lock After Leaving", selection: $lockDelay) {
+                        Text("Right away").tag(0)
+                        Text("1 minute").tag(60)
+                        Text("5 minutes").tag(300)
+                    }
+                    Toggle("Lock When Face Down", isOn: $lockFaceDown)
+                        .onChange(of: lockFaceDown) { app.watchFaceDown() }
+                } header: { Text("Locking") } footer: {
+                    Text("Face down: put the phone on a table screen-down and it goes back to the calculator. The app switcher always shows the calculator.")
+                }
+
+                if gallery.isMain {
+                    Section {
+                        if hasDecoy {
+                            Button("Remove Decoy Library", role: .destructive) { removingDecoy = true }
+                        } else {
+                            Button("Set Up Decoy Library") { sheet = .decoy }
+                        }
+                    } header: { Text("Decoy") } footer: {
+                        Text("A second code that opens a separate library. Put a few harmless photos in it. It never mentions this one. To change its code, open it and use its own settings.")
+                    }
+                }
+
+                Section("Videos") {
+                    Toggle("Play Automatically", isOn: $autoplay)
+                    Toggle("Loop", isOn: $loop)
+                    Toggle("Muted", isOn: $muted)
+                }
+
+                Section("Importing") {
+                    Picker("Originals in Photos", selection: $afterImport) {
+                        Text("Ask every time").tag("ask")
+                        Text("Always remove").tag("remove")
+                        Text("Always keep").tag("keep")
+                    }
+                }
+
+                Section("Library") {
+                    LabeledContent("Photos", value: "\(store.library.filter { !$0.isVideo }.count)")
+                    LabeledContent("Videos", value: "\(store.library.filter(\.isVideo).count)")
+                    LabeledContent("Size", value: store.totalBytes.formatted(.byteCount(style: .file)))
+                    if !store.library.isEmpty {
+                        Button("Save Everything to Photos") { gallery.saveToPhotos(store.library.map(\.id)) }
+                    }
+                }
+
+                Section {
+                    Button("Erase Library", role: .destructive) { erasing = true }
+                } footer: {
+                    Text("Your code can't be reset. Without it, nobody can open this library, including you. Deleting the app deletes everything in it.")
+                }
+            }
+            .navigationTitle("Settings")
+            .sheet(item: $sheet) { sheet in
+                NavigationStack {
+                    NewCodeView(title: sheet == .change ? "New Code" : "Decoy Code",
+                                note: sheet == .change ? "This replaces your current code."
+                                                       : "It has to be different from your real code.") { await save(sheet, $0) }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { self.sheet = nil } } }
+                }
+            }
+            .confirmationDialog("Erase this library?", isPresented: $erasing, titleVisibility: .visible) {
+                Button("Erase \(store.library.count + store.trash.count) Items", role: .destructive) { app.eraseOpenLibrary() }
+            } message: {
+                Text(gallery.isMain && hasDecoy ? "Everything here and in the decoy library is deleted for good, and the app starts over."
+                                                : "Everything here is deleted for good.")
+            }
+            .confirmationDialog("Remove the decoy library?", isPresented: $removingDecoy, titleVisibility: .visible) {
+                Button("Remove Decoy", role: .destructive) {
+                    if let decoy = app.passcodes.records.first(where: { $0.role == .decoy }) { attempt { try app.passcodes.remove(decoy.id) } }
+                }
+            } message: { Text("Anything saved in it is deleted for good.") }
+        }
+    }
+
+    private func attempt(_ work: () throws -> Void) {
+        do { try work() } catch { store.message = error.localizedDescription }
+    }
+
+    private func setQuickUnlock(_ on: Bool) {
+        attempt {
+            if on { try app.passcodes.enableBiometrics(store.vault) } else { app.passcodes.disableBiometrics() }
+            quickUnlock = on
+        }
+    }
+
+    private func save(_ sheet: CodeSheet, _ code: String) async -> String? {
+        // A code that already opens something can't be used twice.
+        if await app.passcodes.unlock(code) != nil { return "Pick a different code." }
+        do {
+            switch sheet {
+            case .change:
+                try await app.passcodes.change(store.vault, to: code)
+            case .decoy:
+                _ = try await app.passcodes.create(role: .decoy, code: code)
+            }
+        } catch { return error.localizedDescription }
+        self.sheet = nil
+        gallery.show("Code Saved")
+        return nil
+    }
+}

@@ -1,0 +1,44 @@
+name: Tests
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app || sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+      - name: Generate project
+        run: brew install xcodegen && xcodegen generate
+      - name: Build
+        run: |
+          UDID=$(xcrun simctl list devices available | grep -E "^\s+iPhone 16 Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}")
+          echo "UDID=$UDID" >> $GITHUB_ENV
+          xcrun simctl boot "$UDID"
+          xcodebuild -project Calculator.xcodeproj -scheme Calculator -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build \
+            CODE_SIGN_IDENTITY="-" build-for-testing > build.log 2>&1 || true
+          grep -E "(error|warning): " build.log | sort -u | head -80 || true
+          grep -q "TEST BUILD SUCCEEDED" build.log
+      - name: Test
+        run: |
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
+          xcodebuild -project Calculator.xcodeproj -scheme Calculator -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build -resultBundlePath result.xcresult \
+            -parallel-testing-enabled NO CODE_SIGN_IDENTITY="-" test-without-building > test.log 2>&1 && ok=1 || ok=0
+          grep -E "error:|Test Case.*(passed|failed)|Executed|Fatal|crash" test.log | sort -u | head -100 || true
+          [ $ok = 1 ]
+      - name: Collect screenshots
+        if: always()
+        run: |
+          mkdir -p shots
+          xcrun xcresulttool export attachments --path result.xcresult --output-path shots || true
+          cp ~/Library/Logs/DiagnosticReports/Calculator* shots/ 2>/dev/null || true
+          cp test.log build.log shots/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
+          retention-days: 5

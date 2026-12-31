@@ -1,0 +1,170 @@
+import XCTest
+
+final class FlowTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+    }
+
+    private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    private func pad(_ code: String) { for c in code { app.buttons["pad.\(c)"].tap() } }
+    private func keys(_ names: String...) { for n in names { app.buttons["key.\(n)"].tap() } }
+    private func type(_ code: String) { for c in code { app.buttons["key.\(c)"].tap() } }
+    private var display: String { app.staticTexts["display"].label }
+    private var cells: XCUIElementQuery { app.descendants(matching: .any).matching(identifier: "cell") }
+
+    private func setUpCode(_ code: String) {
+        app.launchArguments = ["-reset", "-demo"]
+        app.launch()
+        XCTAssertTrue(app.buttons["pad.1"].waitForExistence(timeout: 20))
+        shot("01-setup")
+        pad(code)
+        XCTAssertTrue(app.staticTexts["Type It Again"].waitForExistence(timeout: 5))
+        pad(code)
+        XCTAssertTrue(app.buttons["setup.done"].waitForExistence(timeout: 10))
+        shot("02-setup-done")
+        app.buttons["setup.done"].tap()
+        XCTAssertTrue(app.buttons["key.7"].waitForExistence(timeout: 5))
+    }
+
+    private func openLibrary(_ code: String) {
+        type(code)
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 90))
+    }
+
+    func testGallery() {
+        setUpCode("0258")
+        keys("7", "multiply", "8", "equals")
+        XCTAssertEqual(display, "56")
+        type("1234")
+        sleep(1)
+        XCTAssertEqual(display, "1,234")
+        shot("03-calculator")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        shot("04-scientific")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        keys("clear")
+        openLibrary("0258")
+        XCTAssertTrue(cells.firstMatch.waitForExistence(timeout: 10))
+        sleep(2)
+        shot("05-library")
+
+        // Photo, then swipe to the video, which has to start by itself.
+        cells.element(boundBy: 0).tap()
+        let position = app.staticTexts["viewer.position"]
+        XCTAssertTrue(position.waitForExistence(timeout: 5))
+        XCTAssertTrue(position.label.contains("1 of 40"), position.label)
+        sleep(1)
+        shot("06-photo")
+        app.swipeLeft()
+        let time = app.staticTexts["video.time"]
+        XCTAssertTrue(time.waitForExistence(timeout: 5))
+        XCTAssertTrue(position.label.contains("2 of 40"), position.label)
+        expectation(for: NSPredicate(format: "label != '0:00'"), evaluatedWith: time)
+        waitForExpectations(timeout: 8)
+        shot("07-video-playing")
+        app.buttons["video.toggle"].tap()
+        app.otherElements["video.scrub"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+        sleep(1)
+        XCTAssertTrue(["0:04", "0:05"].contains(time.label), time.label)
+        shot("08-video-scrubbed")
+
+        app.swipeLeft()
+        app.swipeLeft()
+        sleep(1)
+        XCTAssertTrue(position.label.contains("4 of 40"), position.label)
+        shot("09-live")
+        app.swipeLeft()
+        sleep(1)
+        shot("10-gif")
+        // Double tap zooms, and swiping back still works after zooming out.
+        app.swipeLeft()
+        sleep(1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
+        sleep(1)
+        shot("11-zoomed")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
+        sleep(1)
+        if !position.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); sleep(1) }
+        XCTAssertTrue(position.label.contains("6 of 40"), position.label)
+        app.buttons["Info"].tap()
+        XCTAssertTrue(app.staticTexts["Dimensions"].waitForExistence(timeout: 5))
+        shot("12-info")
+        app.buttons["Done"].tap()
+        sleep(1)
+        app.buttons["Delete"].tap()
+        sleep(1)
+        XCTAssertTrue(position.label.contains("6 of 39"), position.label)
+
+        // Pull down to close.
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        middle.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)))
+        XCTAssertTrue(position.waitForNonExistence(timeout: 5))
+
+        app.buttons["Select"].firstMatch.tap()
+        let a = cells.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let b = cells.element(boundBy: 2).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        a.press(forDuration: 0.05, thenDragTo: b)
+        sleep(1)
+        shot("13-selecting")
+        XCTAssertTrue(app.staticTexts["3 Selected"].exists)
+        app.buttons["Done"].tap()
+
+        app.tabBars.buttons["Albums"].tap()
+        sleep(1)
+        shot("14-albums")
+        app.tabBars.buttons["Settings"].tap()
+        sleep(1)
+        shot("15-settings")
+        app.tabBars.buttons["Library"].tap()
+        app.buttons["lock"].tap()
+        XCTAssertTrue(app.buttons["key.7"].waitForExistence(timeout: 5))
+        XCTAssertEqual(display, "0")
+    }
+
+    func testDecoyLockingAndRelaunch() {
+        setUpCode("258013")
+        openLibrary("258013")
+        app.tabBars.buttons["Settings"].tap()
+        let decoy = app.buttons["Set Up Decoy Library"]
+        for _ in 0..<4 where !decoy.isHittable { app.swipeUp() }
+        decoy.tap()
+        XCTAssertTrue(app.buttons["pad.1"].waitForExistence(timeout: 5))
+        app.buttons["4 digits"].tap()
+        pad("2580") // also the start of the real code
+        XCTAssertTrue(app.staticTexts["Type It Again"].waitForExistence(timeout: 5))
+        pad("2580")
+        XCTAssertTrue(app.buttons["pad.1"].waitForNonExistence(timeout: 10))
+
+        // Leaving the app locks it.
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.activate()
+        XCTAssertTrue(app.buttons["key.7"].waitForExistence(timeout: 5))
+
+        openLibrary("2580")
+        XCTAssertTrue(app.staticTexts["Nothing Hidden Yet"].waitForExistence(timeout: 5))
+        shot("20-decoy")
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertFalse(app.buttons["Remove Decoy Library"].exists)
+
+        // Everything is still there after the app is killed, and the longer code still wins.
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        XCTAssertTrue(app.buttons["key.7"].waitForExistence(timeout: 20))
+        openLibrary("258013")
+        XCTAssertTrue(cells.firstMatch.waitForExistence(timeout: 10))
+        shot("21-relaunched")
+    }
+}
