@@ -4,7 +4,17 @@ on:
 jobs:
   test:
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: unit, only: CalculatorTests }
+          - { name: gallery, only: CalculatorUITests/FlowTests/testGallery }
+          - { name: locking, only: CalculatorUITests/FlowTests/testDecoyLockingAndRelaunch }
+    name: ${{ matrix.name }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
@@ -26,7 +36,7 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b > /dev/null
           xcodebuild -project Calculator.xcodeproj -scheme Calculator -configuration Debug \
             -destination "id=$UDID" -derivedDataPath build -resultBundlePath result.xcresult \
-            -parallel-testing-enabled NO CODE_SIGN_IDENTITY="-" test-without-building > test.log 2>&1 && ok=1 || ok=0
+            -only-testing:${{ matrix.only }} -parallel-testing-enabled NO CODE_SIGN_IDENTITY="-" test-without-building > test.log 2>&1 && ok=1 || ok=0
           grep -E "error:|Test Case.*(passed|failed)|Executed|Fatal|crash" test.log | sort -u | head -100 || true
           [ $ok = 1 ]
       - name: Collect screenshots
@@ -39,6 +49,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: shots
+          name: shots-${{ matrix.name }}
           path: shots
           retention-days: 5
