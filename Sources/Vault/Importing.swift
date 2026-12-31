@@ -49,9 +49,14 @@ extension VaultStore {
 
         importer.total = 0
         UIApplication.shared.isIdleTimerDisabled = false
-        if background != .invalid { UIApplication.shared.endBackgroundTask(background) }
-        whenImportEnds?()
-        whenImportEnds = nil
+        defer { if background != .invalid { UIApplication.shared.endBackgroundTask(background) } }
+
+        // Locked meanwhile: never prompt over the calculator. Ask the next time it's opened.
+        if let ended = whenImportEnds {
+            whenImportEnds = nil
+            if UserDefaults.standard.string(forKey: Prefs.afterImport) == "keep" { result.originals = [] }
+            return ended(result.failed > 0 || !result.originals.isEmpty ? result : nil)
+        }
 
         let mode = UserDefaults.standard.string(forKey: Prefs.afterImport) ?? "ask"
         if mode == "remove", !result.originals.isEmpty { await removeOriginals(result.originals) }

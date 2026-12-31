@@ -15,6 +15,8 @@ final class AppState {
     @ObservationIgnored private var leftAt: Date?
     /// A library that was locked while still importing. Reopening it must reuse the same object.
     @ObservationIgnored private var busyStores: [UUID: VaultStore] = [:]
+    /// Results of imports that finished while locked, shown on the next visit.
+    @ObservationIgnored private var finishedImports: [UUID: ImportSummary] = [:]
     @ObservationIgnored private let shield = PrivacyShield()
     @ObservationIgnored private let motion = CMMotionManager()
 
@@ -82,6 +84,8 @@ final class AppState {
             #endif
             guard screen != .gallery else { return }
             busyStores[vault.record.id] = nil
+            store.whenImportEnds = nil
+            if let summary = finishedImports.removeValue(forKey: vault.record.id) { store.summary = summary }
             gallery = GalleryModel(store: store, app: self)
             withAnimation(.snappy(duration: 0.3)) { screen = .gallery }
             calculator.reset()
@@ -99,7 +103,11 @@ final class AppState {
         gallery.viewer?.stop()
         if store.importer.isRunning {
             busyStores[store.vault.record.id] = store
-            store.whenImportEnds = { [weak self] in self?.busyStores[store.vault.record.id] = nil }
+            let id = store.vault.record.id
+            store.whenImportEnds = { [weak self] summary in
+                self?.busyStores[id] = nil
+                self?.finishedImports[id] = summary
+            }
         }
         UIApplication.shared.keyRoot?.dismiss(animated: false)
         calculator.reset()
