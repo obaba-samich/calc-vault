@@ -5,20 +5,30 @@ struct ViewerView: View {
     @Environment(VaultStore.self) private var store
     @Bindable var model: ViewerModel
 
+    @AppStorage(Prefs.fitVideos) private var fitVideos = true
+    @AppStorage(Prefs.fitPhotos) private var fitPhotos = true
+    @AppStorage(Prefs.clearBars) private var clearBars = true
+    @AppStorage(Prefs.showsStrip) private var showsStrip = true
+
+    private var fit: Fit {
+        Fit(isOn: model.showsControls && model.bottomEdge > 0, top: model.topEdge, bottom: model.bottomEdge,
+            videos: fitVideos, photos: fitPhotos)
+    }
+
     private var pulled: Double { min(Double(model.pull.height) / 400, 1) }
 
     var body: some View {
         ZStack {
             Color.black.opacity(Double(1 - pulled * 0.8)).ignoresSafeArea()
-            Pager(model: model, ids: model.ids, current: model.currentID)
+            Pager(model: model, ids: model.ids, current: model.currentID, fit: fit)
                 .scaleEffect(CGFloat(1 - pulled * 0.35))
                 .offset(model.pull)
                 .ignoresSafeArea()
             if model.showsControls, model.pull == .zero, let item = model.item {
                 VStack(spacing: 0) {
-                    topBar(item)
+                    topBar(item).onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { model.topEdge = $0 }
                     Spacer()
-                    bottomBar(item)
+                    bottomBar(item).onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { model.bottomEdge = $0 }
                 }
                 .transition(.opacity)
             }
@@ -26,6 +36,14 @@ struct ViewerView: View {
         .statusBarHidden(!model.showsControls)
         .persistentSystemOverlays(model.showsControls ? .automatic : .hidden)
         .onChange(of: store.revision) { withAnimation { model.sync() } }
+        .sheet(isPresented: $model.showsSettings) {
+            NavigationStack {
+                ViewerSettings()
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { model.showsSettings = false } } }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        }
         .sheet(isPresented: $model.showsInfo) { if let item = model.item { InfoSheet(item: item).environment(store) } }
     }
 
@@ -47,7 +65,8 @@ struct ViewerView: View {
         .padding(.horizontal, 8)
         .padding(.bottom, 6)
         .foregroundStyle(.white)
-        .background(.ultraThinMaterial.opacity(0.95), ignoresSafeAreaEdges: .top)
+        .modifier(Readable(on: clearBars))
+        .background { barBackground(.top) }
         .overlay(alignment: .bottomLeading) {
             if item.kind == .live {
                 Label("LIVE", systemImage: "livephoto").font(.caption2.weight(.semibold))
@@ -69,6 +88,7 @@ struct ViewerView: View {
                 Button("Save to Photos", systemImage: "square.and.arrow.down") { gallery.saveToPhotos([item.id]) }
             }
             Button("Slideshow", systemImage: "play.rectangle.on.rectangle") { model.startSlideshow() }
+            Button("Viewer Settings", systemImage: "gearshape") { model.showsSettings = true }
             if let playback = model.playback {
                 Button("Save This Frame", systemImage: "camera.viewfinder") { model.saveFrame() }
                 Picker(selection: Binding(get: { playback.speed }, set: { playback.setSpeed($0) })) {
@@ -85,9 +105,9 @@ struct ViewerView: View {
     private func bottomBar(_ item: MediaItem) -> some View {
         VStack(spacing: 10) {
             if item.isVideo, let playback = model.playback {
-                VideoControls(playback: playback).padding(.horizontal, 16)
+                VideoControls(playback: playback).modifier(Readable(on: clearBars)).padding(.horizontal, 16)
             }
-            if model.ids.count > 1 {
+            if showsStrip, model.ids.count > 1 {
                 Filmstrip(model: model, ids: model.ids, current: model.currentID).frame(height: Filmstrip.height)
             }
             HStack {
@@ -106,18 +126,30 @@ struct ViewerView: View {
                 }
             }
             .font(.title3)
+            .modifier(Readable(on: clearBars))
             .padding(.horizontal, 22)
             .frame(height: 40)
         }
         .padding(.top, 10)
         .foregroundStyle(.white)
-        .background(.ultraThinMaterial.opacity(0.95), ignoresSafeAreaEdges: .bottom)
+        .background { barBackground(.bottom) }
+    }
+
+    @ViewBuilder
+    private func barBackground(_ edge: Edge.Set) -> some View {
+        if !clearBars { Rectangle().fill(.ultraThinMaterial.opacity(0.95)).ignoresSafeArea(edges: edge) }
     }
 
     private func tool(_ name: String, _ icon: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { Image(systemName: icon).contentTransition(.symbolEffect(.replace)).frame(width: 44, height: 40) }
             .accessibilityLabel(name)
     }
+}
+
+/// Keeps white icons visible over bright pictures when the bars have no background.
+private struct Readable: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View { content.shadow(color: .black.opacity(on ? 0.7 : 0), radius: 3) }
 }
 
 private struct VideoControls: View {

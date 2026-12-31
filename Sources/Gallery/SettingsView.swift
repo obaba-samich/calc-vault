@@ -9,9 +9,6 @@ struct SettingsView: View {
     @AppStorage(Prefs.needsEquals) private var needsEquals = false
     @AppStorage(Prefs.lockFaceDown) private var lockFaceDown = false
     @AppStorage(Prefs.quickUnlock) private var quickUnlock = false
-    @AppStorage(Prefs.muted) private var muted = true
-    @AppStorage(Prefs.autoplay) private var autoplay = true
-    @AppStorage(Prefs.loop) private var loop = true
     @AppStorage(Prefs.afterImport) private var afterImport = "ask"
 
     @State private var sheet: CodeSheet?
@@ -65,11 +62,9 @@ struct SettingsView: View {
                     }
                 }
 
-                Section("Videos") {
-                    Toggle("Play Automatically", isOn: $autoplay)
-                    Toggle("Loop", isOn: $loop)
-                    Toggle("Muted", isOn: $muted)
-                }
+                Section {
+                    NavigationLink("Viewer") { ViewerSettings() }
+                } footer: { Text("Shrink to fit, transparent bars, videos and slideshow.") }
 
                 Section("Importing") {
                     Picker("Originals in Photos", selection: $afterImport) {

@@ -5,9 +5,13 @@ struct Pager: UIViewControllerRepresentable {
     let model: ViewerModel
     let ids: [UUID]
     let current: UUID
+    let fit: Fit
 
     func makeUIViewController(context: Context) -> PagerController { PagerController(model: model) }
-    func updateUIViewController(_ controller: PagerController, context: Context) { controller.sync(ids: ids, current: current) }
+    func updateUIViewController(_ controller: PagerController, context: Context) {
+        controller.setFit(fit)
+        controller.sync(ids: ids, current: current)
+    }
 
     static func dismantleUIViewController(_ controller: PagerController, coordinator: ()) { controller.deactivate() }
 }
@@ -17,6 +21,7 @@ final class PagerController: UIPageViewController, UIPageViewControllerDataSourc
     private let model: ViewerModel
     private var ids: [UUID] = []
     private var shown: UUID?
+    private var fit = Fit()
     private weak var active: MediaPage?
     private var settle: DispatchWorkItem?
     private lazy var pullDown = UIPanGestureRecognizer(target: self, action: #selector(pulled))
@@ -48,8 +53,15 @@ final class PagerController: UIPageViewController, UIPageViewControllerDataSourc
     private func makePage(_ id: UUID) -> MediaPage? {
         guard let item = model.store.item(id) else { return nil }
         let page = MediaPage(item: item, model: model)
+        page.setFit(fit, animated: false)
         page.scroll.panGestureRecognizer.require(toFail: pullDown)
         return page
+    }
+
+    func setFit(_ new: Fit) {
+        guard new != fit else { return }
+        fit = new
+        children.compactMap { $0 as? MediaPage }.forEach { $0.setFit(new, animated: $0 === page) }
     }
 
     func sync(ids new: [UUID], current: UUID) {
@@ -64,6 +76,7 @@ final class PagerController: UIPageViewController, UIPageViewControllerDataSourc
     }
 
     private func activate(_ page: MediaPage, delay: Double = 0) {
+        page.setFit(fit, animated: true)
         settle?.cancel()
         if active !== page { active?.setActive(false) }
         active = page

@@ -11,13 +11,32 @@ enum Prefs {
     static let loop = "loop"
     static let afterImport = "afterImport"      // ask, remove, keep
     static let columns = "columns"
+    static let wholeThumbs = "wholeThumbs"      // grid shows whole pictures instead of squares
+    static let skipsCopies = "skipsCopies"      // don't import what is already here
+    static let readsText = "readsText"          // find photos by the words in them
+    static let shakeLock = "shakeLock"
+
+    // Viewer
+    static let fitVideos = "fitVideos"          // shrink to fit between the bars while they show
+    static let fitPhotos = "fitPhotos"
+    static let clearBars = "clearBars"
+    static let showsStrip = "showsStrip"
+    static let skipSeconds = "skipSeconds"
+    static let resumes = "resumes"              // long videos continue where they stopped
+    static let slideSeconds = "slideSeconds"
+    static let slideShuffle = "slideShuffle"
+    static let slideRepeat = "slideRepeat"
 
     static func register() {
         UserDefaults.standard.register(defaults: [
             lockDelay: 0, needsEquals: false, lockFaceDown: false, quickUnlock: false,
             muted: true, autoplay: true, loop: true, afterImport: "ask", columns: 3,
+            wholeThumbs: false, skipsCopies: true, readsText: true, shakeLock: false,
+            fitVideos: true, fitPhotos: true, clearBars: true, showsStrip: true, skipSeconds: 10, resumes: true,
+            slideSeconds: 4, slideShuffle: false, slideRepeat: false,
         ])
     }
 
     static func bool(_ key: String) -> Bool { UserDefaults.standard.bool(forKey: key) }
+    static func int(_ key: String) -> Int { UserDefaults.standard.integer(forKey: key) }
 }

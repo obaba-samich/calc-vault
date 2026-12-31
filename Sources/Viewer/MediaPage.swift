@@ -2,6 +2,15 @@ import AVFoundation
 import ImageIO
 import UIKit
 
+/// Where the bars are, in screen coordinates, and whether items should stay clear of them.
+struct Fit: Equatable {
+    var isOn = false
+    var top: CGFloat = 0
+    var bottom: CGFloat = 0
+    var videos = true
+    var photos = true
+}
+
 /// One full-screen item: zoomable photo, GIF, Live Photo or video.
 final class MediaPage: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     let item: MediaItem
@@ -18,6 +27,8 @@ final class MediaPage: UIViewController, UIScrollViewDelegate, UIGestureRecogniz
     private var gifData: Data?
     private var readyObserver: NSKeyValueObservation?
     private var lastSize: CGSize = .zero
+    private var isChangingZoom = false
+    private(set) var fit = Fit()
     private(set) var isActive = false
 
     init(item: MediaItem, model: ViewerModel) {
@@ -120,14 +131,27 @@ final class MediaPage: UIViewController, UIScrollViewDelegate, UIGestureRecogniz
         isActive = active
         if active {
             startGIF()
+            if let playback, let time = model?.store.item(item.id)?.resumeAt, Prefs.bool(Prefs.resumes) { playback.seek(to: time) }
             if let playback, Prefs.bool(Prefs.autoplay) || model?.slideshow == true { playback.play() }
         } else {
             gifRunning = false
             stopLive()
+            rememberTime()
             playback?.rewind()
             playback?.setSpeed(1)
-            scroll.setZoomScale(1, animated: false)
+            isChangingZoom = false
+            place()
         }
+    }
+
+    /// Long videos pick up where they were left.
+    private func rememberTime() {
+        guard let playback, item.duration >= 60, let store = model?.store else { return }
+        let time = playback.time
+        let keep = time > 5 && time < playback.duration - 5 && Prefs.bool(Prefs.resumes) ? time : nil
+        let id = item.id
+        // Never change the library while SwiftUI is still updating the viewer.
+        DispatchQueue.main.async { store.setResume(id, keep) }
     }
 
     private func startGIF() {
@@ -146,7 +170,8 @@ final class MediaPage: UIViewController, UIScrollViewDelegate, UIGestureRecogniz
     @objc private func doubleTapped(_ tap: UITapGestureRecognizer) {
         let x = tap.location(in: view).x / max(view.bounds.width, 1)
         if let playback, !isZoomed, x < 0.3 || x > 0.7 {
-            playback.skip(x < 0.5 ? -10 : 10)
+            let seconds = Double(Prefs.int(Prefs.skipSeconds))
+            playback.skip(x < 0.5 ? -seconds : seconds)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             return
         }
@@ -203,23 +228,56 @@ final class MediaPage: UIViewController, UIScrollViewDelegate, UIGestureRecogniz
         lastSize = view.bounds.size
         scroll.zoomScale = 1
         scroll.frame = view.bounds
-        let fitted = AVMakeRect(aspectRatio: CGSize(width: max(item.width, 1), height: max(item.height, 1)), insideRect: view.bounds).size
+        place()
+    }
+
+    func setFit(_ new: Fit, animated: Bool) {
+        guard new != fit else { return }
+        fit = new
+        guard lastSize != .zero, !isZoomed, !isChangingZoom else { return }
+        guard animated else { return place() }
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseInOut, .allowUserInteraction, .beginFromCurrentState]) { self.place() }
+    }
+
+    private var shape: CGSize { CGSize(width: max(item.width, 1), height: max(item.height, 1)) }
+
+    /// The whole screen, or the space between the bars when they would cover part of the item.
+    private var area: CGRect {
+        let screen = CGRect(origin: .zero, size: lastSize)
+        guard fit.isOn, item.isVideo ? fit.videos : fit.photos, fit.bottom - fit.top > 120 else { return screen }
+        let full = AVMakeRect(aspectRatio: shape, insideRect: screen)
+        guard full.minY < fit.top || full.maxY > fit.bottom else { return screen }
+        return CGRect(x: 0, y: fit.top, width: screen.width, height: fit.bottom - fit.top)
+    }
+
+    private func place() {
+        guard lastSize != .zero else { return }
+        scroll.zoomScale = 1
+        let fitted = AVMakeRect(aspectRatio: shape, insideRect: area).size
         canvas.frame = CGRect(origin: .zero, size: fitted)
         scroll.contentSize = fitted
         center()
+        scroll.contentOffset = CGPoint(x: -scroll.contentInset.left, y: -scroll.contentInset.top)
     }
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { canvas }
     func scrollViewDidZoom(_ scrollView: UIScrollView) { center() }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        isChangingZoom = true
         if model?.showsControls == true { model?.toggleControls() }
     }
 
+    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+        isChangingZoom = false
+        if !isZoomed { UIView.animate(withDuration: 0.2) { self.place() } }
+    }
+
     private func center() {
-        let x = max(0, (scroll.bounds.width - scroll.contentSize.width) / 2)
-        let y = max(0, (scroll.bounds.height - scroll.contentSize.height) / 2)
-        scroll.contentInset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+        let area = isZoomed ? CGRect(origin: .zero, size: lastSize) : area
+        let x = max(0, (area.width - scroll.contentSize.width) / 2)
+        let y = max(0, (area.height - scroll.contentSize.height) / 2)
+        scroll.contentInset = UIEdgeInsets(top: area.minY + y, left: x, bottom: lastSize.height - area.maxY + y, right: x)
     }
 }
 

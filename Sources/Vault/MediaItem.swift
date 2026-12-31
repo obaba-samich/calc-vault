@@ -19,6 +19,9 @@ struct MediaItem: Identifiable, Codable, Hashable, Sendable {
     var favorite = false
     var deletedAt: Date?
     var caption = ""
+    // Added later. They must stay optional, or libraries saved by older versions couldn't be read.
+    /// Where a long video was left.
+    var resumeAt: Double?
 
     var isVideo: Bool { kind == .video }
     var aspect: CGFloat { width > 0 && height > 0 ? CGFloat(width) / CGFloat(height) : 1 }

@@ -11,6 +11,10 @@ final class ViewerModel: Identifiable {
     var pull: CGSize = .zero
     var showsControls = true
     var showsInfo = false
+    var showsSettings = false
+    /// Bottom of the top bar and top of the bottom bar, in screen coordinates.
+    var topEdge: CGFloat = 0
+    var bottomEdge: CGFloat = 0
     var playback: VideoPlayback?
     private(set) var slideshow = false
 
@@ -77,6 +81,7 @@ final class ViewerModel: Identifiable {
 
     func startSlideshow() {
         slideshow = true
+        if Prefs.bool(Prefs.slideShuffle) { ids = [currentID] + ids.filter { $0 != currentID }.shuffled() }
         UIApplication.shared.isIdleTimerDisabled = true
         withAnimation { showsControls = false }
         pageSettled()
@@ -90,18 +95,19 @@ final class ViewerModel: Identifiable {
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
-    /// Photos stay up for four seconds; videos move on when they end.
+    /// Photos stay up for a few seconds; videos move on when they end.
     func pageSettled() {
         slideTimer?.cancel()
         guard slideshow, item?.isVideo == false else { return }
         slideTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(max(1, Prefs.int(Prefs.slideSeconds))))
             if !Task.isCancelled { self?.advance() }
         }
     }
 
     private func advance() {
         if goForward?() != true {
+            if Prefs.bool(Prefs.slideRepeat), let first = ids.first, first != currentID { return show(first) }
             stopSlideshow()
             withAnimation { showsControls = true }
         }
