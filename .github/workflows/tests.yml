@@ -1,6 +1,10 @@
 name: Tests
 on:
   workflow_dispatch:
+    inputs:
+      suites:
+        description: Which suites to run
+        default: '["unit", "gallery", "locking"]'
 jobs:
   test:
     runs-on: macos-15
@@ -8,13 +12,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: unit, only: CalculatorTests }
-          - { name: gallery, only: CalculatorUITests/FlowTests/testGallery }
-          - { name: locking, only: CalculatorUITests/FlowTests/testDecoyLockingAndRelaunch }
+        name: ${{ fromJSON(inputs.suites) }}
     name: ${{ matrix.name }}
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
+      ONLY: ${{ matrix.name == 'unit' && 'CalculatorTests' || matrix.name == 'gallery' && 'CalculatorUITests/FlowTests/testGallery' || 'CalculatorUITests/FlowTests/testDecoyLockingAndRelaunch' }}
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
@@ -36,7 +38,7 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b > /dev/null
           xcodebuild -project Calculator.xcodeproj -scheme Calculator -configuration Debug \
             -destination "id=$UDID" -derivedDataPath build -resultBundlePath result.xcresult \
-            -only-testing:${{ matrix.only }} -parallel-testing-enabled NO CODE_SIGN_IDENTITY="-" test-without-building > test.log 2>&1 && ok=1 || ok=0
+            -only-testing:"$ONLY" -parallel-testing-enabled NO CODE_SIGN_IDENTITY="-" test-without-building > test.log 2>&1 && ok=1 || ok=0
           grep -E "error:|Test Case.*(passed|failed)|Executed|Fatal|crash" test.log | sort -u | head -100 || true
           [ $ok = 1 ]
       - name: Collect screenshots
