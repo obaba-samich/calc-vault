@@ -133,6 +133,41 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(display, "0")
     }
 
+    /// The workflow puts "Holiday" (2 photos, and 1 more in "Beach") in the simulator's Files app first.
+    func testFolderImport() {
+        setUpCode("0258")
+        openLibrary("0258")
+        app.buttons["add"].tap()
+        let choice = app.buttons["Import Folder as Album"]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        sleep(1)
+        shot("30-add-menu")
+        choice.tap()
+        let holiday = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'Holiday' OR identifier BEGINSWITH 'Holiday'")).firstMatch
+        if !holiday.waitForExistence(timeout: 15) {
+            shot("31-picker-elsewhere")
+            for name in ["Browse", "On My iPhone"] {
+                let step = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
+                if !holiday.exists, step.waitForExistence(timeout: 5) { step.tap(); sleep(2) }
+            }
+        }
+        shot("32-picker")
+        XCTAssertTrue(holiday.waitForExistence(timeout: 10), app.debugDescription)
+        holiday.tap()
+        sleep(2)
+        shot("33-picker-folder")
+        app.buttons["Open"].firstMatch.tap()
+        XCTAssertTrue(app.alerts["Import finished"].waitForExistence(timeout: 30))
+        shot("34-import-finished")
+        XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS '3 items are now hidden here, in 2 new albums.'")).firstMatch.exists)
+        app.alerts.buttons["OK"].tap()
+        app.tabBars.buttons["Albums"].tap()
+        XCTAssertTrue(app.staticTexts["Holiday"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Beach"].exists)
+        sleep(1)
+        shot("35-albums")
+    }
+
     func testDecoyLockingAndRelaunch() {
         setUpCode("258013")
         openLibrary("258013")

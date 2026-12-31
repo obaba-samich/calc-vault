@@ -50,8 +50,21 @@ struct GalleryRoot: View {
 
     private func text(for summary: ImportSummary) -> String {
         var lines: [String] = []
-        if summary.added > 0 { lines.append(summary.added == 1 ? "1 item is now hidden here." : "\(summary.added) items are now hidden here.") }
+        let place = switch summary.folders?.albums ?? 0 {
+        case 0: "here"
+        case 1: "here, in a new album"
+        case let count: "here, in \(count) new albums"
+        }
+        if summary.added > 0 { lines.append(summary.added == 1 ? "1 item is now hidden \(place)." : "\(summary.added) items are now hidden \(place).") }
         if summary.failed > 0 { lines.append("\(summary.failed) couldn't be imported. \(summary.reason ?? "")") }
+        if let folders = summary.folders {
+            if folders.stopped { lines.append("Stopped before the end, so the rest wasn't imported.") }
+            else if summary.added == 0, summary.failed == 0 { lines.append("There were no photos or videos to import.") }
+            if folders.skipped > 0 {
+                lines.append(folders.skipped == 1 ? "1 file isn't a photo or video and was skipped." : "\(folders.skipped) files aren't photos or videos and were skipped.")
+            }
+            if summary.added > 0 { lines.append("The originals are still in Files.") }
+        }
         if !summary.originals.isEmpty {
             lines.append("Remove the originals from Photos? They stay in Photos' own Recently Deleted for 30 days unless you empty it.")
         }
@@ -92,7 +105,7 @@ private struct ImportBanner: View {
     var body: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 7) {
-                Text("Hiding \(min(progress.done + 1, progress.total)) of \(progress.total)").font(.subheadline.weight(.semibold))
+                Text(progress.total == 0 ? "Looking for photos and videos…" : "Hiding \(min(progress.done + 1, progress.total)) of \(progress.total)").font(.subheadline.weight(.semibold))
                 ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
             }
             Button { progress.cancelled = true } label: {

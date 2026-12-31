@@ -13,10 +13,11 @@ struct ImportSource: Sendable {
 
 @MainActor @Observable
 final class ImportProgress {
+    var isRunning = false
+    /// 0 while folders are still being looked through.
     var total = 0
     var done = 0
     var cancelled = false
-    var isRunning: Bool { total > 0 }
 }
 
 enum Ingest {

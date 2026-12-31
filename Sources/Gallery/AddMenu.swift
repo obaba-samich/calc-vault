@@ -10,6 +10,7 @@ struct AddMenu: View {
     @State private var showsPhotos = false
     @State private var showsCamera = false
     @State private var showsFiles = false
+    @State private var picksFolders = false
 
     var body: some View {
         Menu {
@@ -17,7 +18,10 @@ struct AddMenu: View {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button("Camera", systemImage: "camera") { showsCamera = true }
             }
-            Button("Choose Files", systemImage: "folder") { showsFiles = true }
+            Button("Choose Files", systemImage: "folder") { picksFolders = false; showsFiles = true }
+            if album == nil {
+                Button("Import Folder as Album", systemImage: "rectangle.stack.badge.plus") { picksFolders = true; showsFiles = true }
+            }
             Button("Paste", systemImage: "doc.on.clipboard") {
                 let jobs = UIPasteboard.general.itemProviders.map { ImportFetch.job($0) }
                 if jobs.isEmpty { store.message = "There's no photo or video on the clipboard." } else { run(jobs) }
@@ -42,9 +46,15 @@ struct AddMenu: View {
             }
             .ignoresSafeArea()
         }
-        .fileImporter(isPresented: $showsFiles, allowedContentTypes: [.image, .movie], allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $showsFiles, allowedContentTypes: picksFolders ? [.folder] : [.image, .movie], allowsMultipleSelection: true) { result in
             switch result {
-            case .success(let urls): run(urls.map { ImportFetch.job(file: $0) })
+            case .success(let urls):
+                if picksFolders {
+                    let store = store
+                    Task { await store.importFolders(urls) }
+                } else {
+                    run(urls.map { ImportFetch.job(file: $0) })
+                }
             case .failure(let error): store.message = error.localizedDescription
             }
         }

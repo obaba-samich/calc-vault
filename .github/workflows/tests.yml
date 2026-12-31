@@ -4,7 +4,7 @@ on:
     inputs:
       suites:
         description: Which suites to run
-        default: '["unit", "gallery", "locking"]'
+        default: '["unit", "gallery", "locking", "folders"]'
 jobs:
   test:
     runs-on: macos-15
@@ -16,7 +16,7 @@ jobs:
     name: ${{ matrix.name }}
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
-      ONLY: ${{ matrix.name == 'unit' && 'CalculatorTests' || matrix.name == 'gallery' && 'CalculatorUITests/FlowTests/testGallery' || 'CalculatorUITests/FlowTests/testDecoyLockingAndRelaunch' }}
+      ONLY: ${{ matrix.name == 'unit' && 'CalculatorTests' || matrix.name == 'gallery' && 'CalculatorUITests/FlowTests/testGallery' || matrix.name == 'folders' && 'CalculatorUITests/FlowTests/testFolderImport' || 'CalculatorUITests/FlowTests/testDecoyLockingAndRelaunch' }}
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
@@ -33,6 +33,18 @@ jobs:
             CODE_SIGN_IDENTITY="-" build-for-testing > build.log 2>&1 || true
           grep -E "(error|warning): " build.log | sort -u | head -80 || true
           grep -q "TEST BUILD SUCCEEDED" build.log
+      - name: Put a folder in the Files app
+        if: matrix.name == 'folders'
+        run: |
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
+          xcrun simctl launch "$UDID" com.apple.DocumentsApp && sleep 10
+          xcrun simctl terminate "$UDID" com.apple.DocumentsApp
+          group=$(xcrun simctl get_app_container "$UDID" com.apple.DocumentsApp groups | grep FileProvider.LocalStorage | cut -f2)
+          files="$group/File Provider Storage"
+          mkdir -p "$files/Holiday/Beach"
+          icon=$(find Sources -name "*.png" | head -1)
+          cp "$icon" "$files/Holiday/one.png"; cp "$icon" "$files/Holiday/two.png"; cp "$icon" "$files/Holiday/Beach/three.png"
+          find "$files"
       - name: Test
         run: |
           xcrun simctl bootstatus "$UDID" -b > /dev/null

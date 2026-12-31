@@ -53,6 +53,45 @@ final class VaultTests: XCTestCase {
         XCTAssertThrowsError(try SealedReader(url: sealed, key: key).all(), "bit flipped")
     }
 
+    func testFoldersBecomeAlbums() async throws {
+        let record = VaultRecord(id: UUID(), role: .main, salt: Data(), rounds: 1, wrappedKey: Data(), codeLength: 4)
+        defer { try? FileManager.default.removeItem(at: Passcodes.folder(record.id)) }
+        let store = try await VaultStore.open(UnlockedVault(record: record, key: key))
+        store.createAlbum("Trip")
+
+        let files = FileManager.default
+        let photo = try Data(contentsOf: DemoData.photo(1, size: CGSize(width: 400, height: 300)))
+        let movie = try Data(contentsOf: await DemoData.movie(seconds: 1, size: CGSize(width: 320, height: 240)))
+        let text = Data("hi".utf8)
+        let contents: [(String, Data)] = [
+            ("Trip/b10.jpg", photo), ("Trip/b2.JPG", photo), ("Trip/clip.mov", movie), ("Trip/notes.txt", text), ("Trip/song.mp3", text),
+            ("Trip/.DS_Store", text), ("Trip/.hidden/x.jpg", photo), ("Trip/Beach/one.jpg", photo),
+            ("Trip/Beach/.late.jpg.icloud", text), ("Trip/Broken/bad.jpg", text), ("Trip/Papers/a.pdf", text),
+        ]
+        for (path, data) in contents {
+            let url = folder.appendingPathComponent(path)
+            try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url)
+        }
+
+        await store.importFolders([folder.appendingPathComponent("Trip")])
+        XCTAssertFalse(store.importer.isRunning)
+        XCTAssertEqual(store.albums.map(\.name), ["Trip", "Trip (2)", "Beach"])
+        XCTAssertEqual(store.albums.map { store.items(in: $0).map(\.name) }, [[], ["b2", "b10", "clip"], ["one"]])
+        let result = try XCTUnwrap(store.summary)
+        XCTAssertEqual(result.added, 4)
+        XCTAssertEqual(result.failed, 2, "the broken photo, and the one that can't be downloaded")
+        XCTAssertEqual(result.folders?.albums, 2)
+        XCTAssertEqual(result.folders?.skipped, 3)
+        XCTAssertTrue(files.fileExists(atPath: folder.appendingPathComponent("Trip/b2.JPG").path), "originals are left alone")
+
+        // A folder with nothing to import says so instead of doing nothing.
+        store.summary = nil
+        await store.importFolders([folder.appendingPathComponent("Trip/Papers")])
+        XCTAssertEqual(store.summary?.added, 0)
+        XCTAssertEqual(store.albums.count, 3)
+    }
+
     func testImportPlayAndReopen() async throws {
         let record = VaultRecord(id: UUID(), role: .main, salt: Data(), rounds: 1, wrappedKey: Data(), codeLength: 4)
         let vault = UnlockedVault(record: record, key: key)

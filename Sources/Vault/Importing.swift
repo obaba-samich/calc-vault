@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 struct ImportJob {
     /// Identifier in the Photos library, when it came from there.
     var assetID: String?
+    /// Goes into a new album named after this folder.
+    var folder: FolderScan.Folder?
     var fetch: () async throws -> ImportSource
 }
 
@@ -16,12 +18,39 @@ struct ImportSummary: Identifiable {
     var reason: String?
     /// Originals of items that were encrypted, checked and saved.
     var originals: [String] = []
+    /// Set when whole folders were imported.
+    var folders: FolderResult?
+
+    struct FolderResult {
+        var albums = 0
+        var skipped = 0
+        var stopped = false
+    }
+
+    var isWorthShowing: Bool { failed > 0 || !originals.isEmpty || folders != nil }
 }
 
 extension VaultStore {
     func runImport(_ jobs: [ImportJob], album: UUID? = nil) async {
-        guard !jobs.isEmpty, !importer.isRunning else { return }
-        importer.total = jobs.count
+        guard !jobs.isEmpty else { return }
+        await runImport(album: album) { _ in jobs }
+    }
+
+    /// Every folder with photos or videos directly inside it becomes its own album.
+    func importFolders(_ roots: [URL]) async {
+        await runImport { result in
+            let scan = await Task.detached(priority: .userInitiated) { FolderScan(roots) }.value
+            result.folders = .init(skipped: scan.skipped)
+            result.failed = scan.failed
+            result.reason = scan.reason
+            return scan.files.map { ImportFetch.job(file: $0.url, folder: $0.folder, root: $0.root) }
+        }
+    }
+
+    private func runImport(album: UUID? = nil, find: (inout ImportSummary) async -> [ImportJob]) async {
+        guard !importer.isRunning else { return }
+        importer.isRunning = true
+        importer.total = 0
         importer.done = 0
         importer.cancelled = false
         UIApplication.shared.isIdleTimerDisabled = true
@@ -32,12 +61,20 @@ extension VaultStore {
         }
 
         var result = ImportSummary()
+        let jobs = await find(&result)
+        importer.total = jobs.count
+        var made: [URL: UUID] = [:]
         for job in jobs {
-            if importer.cancelled { break }
+            if importer.cancelled { result.folders?.stopped = true; break }
             do {
                 let source = try await job.fetch()
                 defer { try? FileManager.default.removeItem(at: source.main.deletingLastPathComponent()) }
-                try await add(source, to: album)
+                let item = try await add(source, to: job.folder.flatMap { made[$0.url] } ?? album)
+                // Made with its first item, so a folder where nothing works leaves no empty album.
+                if let folder = job.folder, made[folder.url] == nil {
+                    made[folder.url] = createAlbum(unusedAlbumName(folder.name), items: [item.id]).id
+                    result.folders?.albums += 1
+                }
                 result.added += 1
                 if let id = job.assetID { result.originals.append(id) }
             } catch {
@@ -47,7 +84,7 @@ extension VaultStore {
             importer.done += 1
         }
 
-        importer.total = 0
+        importer.isRunning = false
         UIApplication.shared.isIdleTimerDisabled = false
         defer { if background != .invalid { UIApplication.shared.endBackgroundTask(background) } }
 
@@ -55,13 +92,19 @@ extension VaultStore {
         if let ended = whenImportEnds {
             whenImportEnds = nil
             if UserDefaults.standard.string(forKey: Prefs.afterImport) == "keep" { result.originals = [] }
-            return ended(result.failed > 0 || !result.originals.isEmpty ? result : nil)
+            return ended(result.isWorthShowing ? result : nil)
         }
 
         let mode = UserDefaults.standard.string(forKey: Prefs.afterImport) ?? "ask"
         if mode == "remove", !result.originals.isEmpty { await removeOriginals(result.originals) }
         if mode != "ask" { result.originals = [] }
-        if result.failed > 0 || !result.originals.isEmpty { summary = result }
+        if result.isWorthShowing { summary = result }
+    }
+
+    private func unusedAlbumName(_ name: String) -> String {
+        let taken = Set(albums.map(\.name))
+        guard taken.contains(name) else { return name }
+        return (2...).lazy.map { "\(name) (\($0))" }.first { !taken.contains($0) }!
     }
 
     func removeOriginals(_ ids: [String]) async {
@@ -83,11 +126,12 @@ enum ImportFetch {
         ImportJob(assetID: assetID) { try await fetch(provider, assetID: assetID) }
     }
 
-    static func job(file url: URL) -> ImportJob {
-        ImportJob {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            return ImportSource(main: try take(url, moving: false))
+    static func job(file url: URL, folder: FolderScan.Folder? = nil, root: URL? = nil) -> ImportJob {
+        ImportJob(folder: folder) {
+            let owner = root ?? url
+            let scoped = owner.startAccessingSecurityScopedResource()
+            defer { if scoped { owner.stopAccessingSecurityScopedResource() } }
+            return ImportSource(main: try NSFileCoordinator().read(url) { try take($0, moving: false) })
         }
     }
 
