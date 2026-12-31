@@ -137,7 +137,9 @@ final class FlowTests: XCTestCase {
     func testFolderImport() {
         setUpCode("0258")
         openLibrary("0258")
-        app.buttons["add"].tap()
+        sleep(2)
+        // XCTest finds no hit point for a menu in the toolbar, so tap where it is.
+        app.buttons["add"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let choice = app.buttons["Import Folder as Album"]
         XCTAssertTrue(choice.waitForExistence(timeout: 5))
         sleep(1)
