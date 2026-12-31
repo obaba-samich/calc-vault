@@ -83,6 +83,7 @@ struct SettingsView: View {
                     LabeledContent("Photos", value: "\(store.library.filter { !$0.isVideo }.count)")
                     LabeledContent("Videos", value: "\(store.library.filter(\.isVideo).count)")
                     LabeledContent("Size", value: store.totalBytes.formatted(.byteCount(style: .file)))
+                    LabeledContent("App Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
                     if !store.library.isEmpty {
                         Button("Save Everything to Photos") { gallery.saveToPhotos(store.library.map(\.id)) }
                     }

@@ -109,6 +109,7 @@ final class AppState {
                 self?.finishedImports[id] = summary
             }
         }
+        FilePicker.close()
         UIApplication.shared.keyRoot?.dismiss(animated: false)
         calculator.reset()
         withAnimation(animated ? .snappy(duration: 0.3) : nil) { screen = .calculator }

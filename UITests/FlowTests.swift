@@ -147,6 +147,8 @@ final class FlowTests: XCTestCase {
             }
         }
         XCTAssertTrue(item.waitForExistence(timeout: 10), app.debugDescription)
+        sleep(6)
+        XCTAssertTrue(item.exists, "the Files screen closed by itself")
         return item
     }
 
