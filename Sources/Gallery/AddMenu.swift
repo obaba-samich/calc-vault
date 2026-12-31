@@ -66,13 +66,8 @@ struct AddMenu: View {
 
     private func pick(_ kind: FilePicker.Kind) {
         let store = store, album = album
-        FilePicker.show(kind, isOpen: { app.screen == .gallery }) { answer in
-            switch answer {
-            case .picked(let urls):
-                Task { if kind == .folder { await store.importFolders(urls) } else { await store.importFiles(urls, album: album) } }
-            case .nothing where kind == .folder: explainZip()
-            case .nothing: store.message = "iOS didn't hand over what you picked. Please try again."
-            }
+        FilePicker.show(kind) { urls in
+            Task { if kind == .folder { await store.importFolders(urls) } else { await store.importFiles(urls, album: album) } }
         }
     }
 

@@ -1,42 +1,72 @@
 import UIKit
 import UniformTypeIdentifiers
 
-/// The Files screen. Kept alive here, because iOS closes the screen first and only then hands over what
-/// was picked; a SwiftUI sheet is torn down by that point. It has its own window, so a closing menu,
-/// message or SwiftUI update in the gallery can't take it down.
+/// The Files screen, for picking or for saving. It just waits: whatever is picked is handed on, and if
+/// nothing comes, nothing happens.
+///
+/// It is kept alive here because iOS closes the screen first and only then hands over what was picked,
+/// when a SwiftUI sheet is already torn down. It has its own window so that a closing menu, message or
+/// SwiftUI update in the gallery can't take it down.
 @MainActor
 final class FilePicker: NSObject, UIDocumentPickerDelegate {
     enum Kind {
-        case files, filesOnly, zip, folder
+        case files, filesOnly, zip, folder, backup
         var types: [UTType] {
             switch self {
             case .files: [.image, .movie, .zip]
             case .filesOnly: [.image, .movie]
             case .zip: [.zip]
             case .folder: [.folder]
+            case .backup: [.data]
             }
         }
     }
 
-    enum Answer {
-        case picked([URL])
-        /// The screen closed and nothing came. If it still comes later, `picked` follows.
-        case nothing
+    /// Lets touches through to the gallery whenever no Files screen is up.
+    private final class Window: UIWindow {
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+            rootViewController?.presentedViewController == nil ? nil : super.hitTest(point, with: event)
+        }
     }
 
     private static var current: FilePicker?
     private let picker: UIDocumentPickerViewController
-    private let isOpen: () -> Bool
-    private let answer: (Answer) -> Void
-    private var isDone = false
+    private let picked: ([URL]) -> Void
     private var window: UIWindow?
 
-    /// `isOpen` says whether the gallery is still open. Nothing may appear over the calculator.
-    static func show(_ kind: Kind, isOpen: @escaping () -> Bool, answer: @escaping (Answer) -> Void) {
+    static func show(_ kind: Kind, picked: @escaping ([URL]) -> Void) {
+        // Files come in as copies. Opening them in place needs a bookmark that iOS refuses to an app
+        // re-signed under another app's ID, and then the choice silently never arrives. Folders can't be copied.
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: kind.types, asCopy: kind != .folder)
+        picker.allowsMultipleSelection = kind != .backup
+        open(picker, picked)
+    }
+
+    /// Moves `file` to wherever the person chooses.
+    static func save(_ file: URL, saved: @escaping () -> Void) {
+        open(UIDocumentPickerViewController(forExporting: [file], asCopy: false)) { _ in saved() }
+    }
+
+    private static func open(_ picker: UIDocumentPickerViewController, _ picked: @escaping ([URL]) -> Void) {
         close()
-        let new = FilePicker(kind, isOpen, answer)
+        guard let scene = UIApplication.shared.mainScene else { return }
+        let new = FilePicker(picker, picked)
+        let window = Window(windowScene: scene)
+        window.windowLevel = .normal + 1 // under the privacy shield
+        window.overrideUserInterfaceStyle = .dark
+        window.tintColor = .systemOrange
+        window.rootViewController = UIViewController()
+        window.makeKeyAndVisible()
+        new.window = window
         current = new
-        Task { await new.present() }
+        window.rootViewController?.present(picker, animated: true)
+    }
+
+    private init(_ picker: UIDocumentPickerViewController, _ picked: @escaping ([URL]) -> Void) {
+        self.picker = picker
+        self.picked = picked
+        super.init()
+        picker.delegate = self
     }
 
     /// Takes the Files screen away at once, for locking.
@@ -53,58 +83,19 @@ final class FilePicker: NSObject, UIDocumentPickerDelegate {
         UIApplication.shared.keyRoot?.viewIfLoaded?.window?.makeKey()
     }
 
-    private init(_ kind: Kind, _ isOpen: @escaping () -> Bool, _ answer: @escaping (Answer) -> Void) {
-        self.isOpen = isOpen
-        // Files come in as copies. Opening them in place needs a bookmark that iOS refuses to an app
-        // re-signed under another app's ID, and then the choice silently never arrives. Folders can't be copied.
-        picker = UIDocumentPickerViewController(forOpeningContentTypes: kind.types, asCopy: kind != .folder)
-        self.answer = answer
-        super.init()
-        picker.allowsMultipleSelection = true
-        picker.delegate = self
-    }
-
-    private func present() async {
-        guard isOpen(), let scene = UIApplication.shared.mainScene else { return }
-        let window = UIWindow(windowScene: scene)
-        window.windowLevel = .normal + 1 // under the privacy shield
-        window.overrideUserInterfaceStyle = .dark
-        window.tintColor = .systemOrange
-        window.rootViewController = UIViewController()
-        window.makeKeyAndVisible()
-        self.window = window
-        window.rootViewController?.present(picker, animated: true)
-        for _ in 0..<40 where picker.presentingViewController == nil { try? await Task.sleep(for: .milliseconds(50)) }
-
-        await waitUntilClosed()
-        try? await Task.sleep(for: .seconds(4))
-        guard !isDone else { return }
-        removeWindow()
-        if isOpen(), Self.current === self { answer(.nothing) }
-    }
-
-    private func waitUntilClosed() async {
-        while picker.presentingViewController != nil { try? await Task.sleep(for: .milliseconds(100)) }
-        // The window stays until the answer is in, but must not block the gallery.
-        window?.isUserInteractionEnabled = false
-    }
-
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        isDone = true
+    /// Only after iOS has said the screen is done, so this can never cut it short.
+    private func finish(_ urls: [URL]) {
         Task {
-            await waitUntilClosed() // so messages about the import can appear
-            removeWindow()
-            answer(urls.isEmpty ? .nothing : .picked(urls))
+            for _ in 0..<50 where picker.presentingViewController != nil { try? await Task.sleep(for: .milliseconds(60)) }
+            // Locked or replaced meanwhile: the window is already gone, and so is the library.
+            guard Self.current === self else { return }
+            Self.close()
+            if !urls.isEmpty { picked(urls) }
         }
     }
 
-    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        isDone = true
-        Task {
-            await waitUntilClosed()
-            removeWindow()
-        }
-    }
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { finish(urls) }
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish([]) }
 }
 
 /// Whether iOS will let this copy of the app open folders.
