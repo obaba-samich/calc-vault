@@ -5,13 +5,13 @@ struct ViewerView: View {
     @Environment(VaultStore.self) private var store
     @Bindable var model: ViewerModel
 
-    private var pulled: CGFloat { min(model.pull.height / 400, 1) }
+    private var pulled: Double { min(Double(model.pull.height) / 400, 1) }
 
     var body: some View {
         ZStack {
-            Color.black.opacity(1 - pulled * 0.8).ignoresSafeArea()
+            Color.black.opacity(Double(1 - pulled * 0.8)).ignoresSafeArea()
             Pager(model: model, ids: model.ids, current: model.currentID)
-                .scaleEffect(1 - pulled * 0.35)
+                .scaleEffect(CGFloat(1 - pulled * 0.35))
                 .offset(model.pull)
                 .ignoresSafeArea()
             if model.showsControls, model.pull == .zero, let item = model.item {
