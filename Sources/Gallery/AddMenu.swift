@@ -5,11 +5,11 @@ import UniformTypeIdentifiers
 
 /// The + button: Photos, camera, Files, or paste. Items go into `album` too when given.
 struct AddMenu: View {
+    @Environment(AppState.self) private var app
     @Environment(VaultStore.self) private var store
     var album: UUID?
     @State private var showsPhotos = false
     @State private var showsCamera = false
-    @State private var showsZipHelp = false
 
     var body: some View {
         Menu {
@@ -20,7 +20,7 @@ struct AddMenu: View {
             Button("Choose Files", systemImage: "folder") { pick(album == nil ? .files : .filesOnly) }
             if album == nil {
                 Button("Import Folder as Album", systemImage: "rectangle.stack.badge.plus") {
-                    if Signing.allowsFolders { pick(.folder) } else { showsZipHelp = true }
+                    if Signing.allowsFolders { pick(.folder) } else { explainZip() }
                 }
             }
             Button("Paste", systemImage: "doc.on.clipboard") {
@@ -47,22 +47,30 @@ struct AddMenu: View {
             }
             .ignoresSafeArea()
         }
-        .alert("Import a Folder", isPresented: $showsZipHelp) {
-            Button("Choose Zip") { pick(.zip) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Because of how this app was signed, iOS won't let it open folders. A zip works instead: in the Files app, hold the folder and tap Compress. Then come back here and choose the zip.")
+    }
+
+    /// A UIKit message, because SwiftUI's would close the Files screen that its button opens.
+    private func explainZip() {
+        let help = UIAlertController(
+            title: "Import a Folder",
+            message: "Because of how this app was signed, iOS won't let it open folders. A zip works instead: in the Files app, hold the folder and tap Compress. Then come back here and choose the zip.",
+            preferredStyle: .alert)
+        help.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        help.addAction(UIAlertAction(title: "Choose Zip", style: .default) { _ in pick(.zip) })
+        help.view.tintColor = .systemOrange
+        Task {
+            await UIApplication.shared.waitUntilClear()
+            if app.screen == .gallery { UIApplication.shared.topController?.present(help, animated: true) }
         }
     }
 
     private func pick(_ kind: FilePicker.Kind) {
         let store = store, album = album
-        FilePicker.show(kind) { answer in
+        FilePicker.show(kind, isOpen: { app.screen == .gallery }) { answer in
             switch answer {
             case .picked(let urls):
-                showsZipHelp = false
                 Task { if kind == .folder { await store.importFolders(urls) } else { await store.importFiles(urls, album: album) } }
-            case .nothing where kind == .folder: showsZipHelp = true
+            case .nothing where kind == .folder: explainZip()
             case .nothing: store.message = "iOS didn't hand over what you picked. Please try again."
             }
         }

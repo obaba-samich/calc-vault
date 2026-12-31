@@ -197,6 +197,10 @@ extension UIApplication {
     var keyRoot: UIViewController? {
         mainScene?.windows.first { $0.windowLevel == .normal }?.rootViewController
     }
+    /// Waits for a menu or message that is still closing. Closing it would take along anything shown on top of it.
+    func waitUntilClear() async {
+        for _ in 0..<100 where keyRoot?.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(50)) }
+    }
     var topController: UIViewController? {
         var top = keyRoot
         while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }

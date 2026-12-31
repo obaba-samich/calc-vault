@@ -25,16 +25,19 @@ final class FilePicker: NSObject, UIDocumentPickerDelegate {
 
     private static var current: FilePicker?
     private let picker: UIDocumentPickerViewController
+    private let isOpen: () -> Bool
     private let answer: (Answer) -> Void
     private var isDone = false
 
-    static func show(_ kind: Kind, answer: @escaping (Answer) -> Void) {
-        let new = FilePicker(kind, answer)
+    /// `isOpen` says whether the gallery is still open. Nothing may appear over the calculator.
+    static func show(_ kind: Kind, isOpen: @escaping () -> Bool, answer: @escaping (Answer) -> Void) {
+        let new = FilePicker(kind, isOpen, answer)
         current = new
         Task { await new.present() }
     }
 
-    private init(_ kind: Kind, _ answer: @escaping (Answer) -> Void) {
+    private init(_ kind: Kind, _ isOpen: @escaping () -> Bool, _ answer: @escaping (Answer) -> Void) {
+        self.isOpen = isOpen
         // Files come in as copies. Opening them in place needs a bookmark that iOS refuses to an app
         // re-signed under another app's ID, and then the choice silently never arrives. Folders can't be copied.
         picker = UIDocumentPickerViewController(forOpeningContentTypes: kind.types, asCopy: kind != .folder)
@@ -45,16 +48,13 @@ final class FilePicker: NSObject, UIDocumentPickerDelegate {
     }
 
     private func present() async {
-        guard let root = UIApplication.shared.keyRoot else { return }
-        // The menu or alert that led here may still be closing.
-        for _ in 0..<20 where root.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(50)) }
-        var top = root
-        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
-        top.present(picker, animated: true)
+        await UIApplication.shared.waitUntilClear()
+        guard isOpen() else { return }
+        UIApplication.shared.topController?.present(picker, animated: true)
 
         await waitUntilClosed()
         try? await Task.sleep(for: .seconds(4))
-        if !isDone, Self.current === self { answer(.nothing) }
+        if !isDone, isOpen(), Self.current === self { answer(.nothing) }
     }
 
     private func waitUntilClosed() async {
