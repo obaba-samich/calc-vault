@@ -44,5 +44,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The newest section of the changelog, without its heading.
+          awk '/^## /{n++; next} n==1' CHANGELOG.md > notes.md
+          grep -q '[a-z]' notes.md
+          printf '\n---\nUnsigned IPA (com.obaba.calculator), iOS 17 or later. Sign it before installing.\n' >> notes.md
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest Calculator.ipa --target "$GITHUB_SHA" --title "Calculator $VERSION (build ${GITHUB_RUN_NUMBER})" --notes "Unsigned IPA (com.obaba.calculator). Sign before installing."
+          gh release create latest Calculator.ipa --target "$GITHUB_SHA" --title "Calculator $VERSION (build ${GITHUB_RUN_NUMBER})" --notes-file notes.md
