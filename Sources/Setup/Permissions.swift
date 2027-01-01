@@ -76,8 +76,13 @@ enum Permission: CaseIterable, Identifiable {
         return context.biometryType == .faceID && (works || error?.code == LAError.biometryNotAvailable.rawValue)
     }
 
+    /// iOS's questions make the app inactive, but it hasn't been left: the calculator shouldn't cover it then.
+    @MainActor private(set) static var isAsking = false
+
     /// Asks for everything that wasn't asked before, one after another. iOS only ever asks once.
     @MainActor static func askAll() async {
+        isAsking = true
+        defer { isAsking = false }
         for permission in offered where permission.state == .unasked {
             switch permission {
             case .photos: _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)

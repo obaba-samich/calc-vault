@@ -135,12 +135,13 @@ final class AppState {
     }
 
     private func resignActive() {
-        if screen == .gallery { shield.show() }
+        if screen == .gallery, !Permission.isAsking { shield.show() }
     }
 
     private func enterBackground() {
         leftAt = .now
         if UserDefaults.standard.integer(forKey: Prefs.lockDelay) == 0 { lock(animated: false) }
+        if screen == .gallery { shield.show() }
     }
 
     private func becomeActive() {
