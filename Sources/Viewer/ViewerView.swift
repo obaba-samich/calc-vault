@@ -216,6 +216,7 @@ private struct InfoSheet: View {
     @Environment(VaultStore.self) private var store
     let item: MediaItem
     @State private var caption = ""
+    @State private var name = ""
     @State private var date = Date.now
 
     var body: some View {
@@ -227,7 +228,8 @@ private struct InfoSheet: View {
                     LabeledContent("Added", value: item.added.formatted(date: .abbreviated, time: .shortened))
                 }
                 Section {
-                    LabeledContent("Name", value: item.fileName)
+                    LabeledContent("Name") { TextField("Name", text: $name).multilineTextAlignment(.trailing).submitLabel(.done) }
+                    LabeledContent("Format", value: item.ext.uppercased())
                     LabeledContent("Dimensions", value: "\(item.width) × \(item.height)")
                     if item.isVideo { LabeledContent("Length", value: item.durationText) }
                     LabeledContent("Size", value: item.bytes.formatted(.byteCount(style: .file)))
@@ -242,11 +244,14 @@ private struct InfoSheet: View {
         .presentationDetents([.medium, .large])
         .onAppear {
             caption = item.caption
+            name = item.name
             date = item.created
         }
         .onDisappear {
             let text = caption.trimmingCharacters(in: .whitespacesAndNewlines)
             if text != item.caption { store.setCaption(item.id, text) }
+            let newName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !newName.isEmpty, newName != item.name { store.setName(item.id, newName) }
             if date != item.created { store.setDate(item.id, date) }
         }
     }

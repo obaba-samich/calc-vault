@@ -146,6 +146,7 @@ final class VaultStore {
 
     func setFavorite(_ ids: Set<UUID>, _ on: Bool) { edit(ids) { $0.favorite = on } }
     func setCaption(_ id: UUID, _ text: String) { edit([id]) { $0.caption = text } }
+    func setName(_ id: UUID, _ name: String) { edit([id]) { $0.name = name } }
     func setDate(_ id: UUID, _ date: Date) { edit([id]) { $0.created = date } }
     func setResume(_ id: UUID, _ time: Double?) { if let item = byID[id], item.resumeAt != time { edit([id]) { $0.resumeAt = time } } }
     func moveToTrash(_ ids: Set<UUID>) { edit(ids) { $0.deletedAt = .now } }
