@@ -165,7 +165,7 @@ extension VaultStore {
                 let source = try await job.fetch()
                 defer { try? FileManager.default.removeItem(at: source.main.deletingLastPathComponent()) }
                 let target = job.folder.flatMap { made[$0.url] } ?? album
-                let id: UUID
+                let id: UUID, before = result.copies
                 if let copy = await existing(source) {
                     if let target { add([copy], to: target) }
                     result.copies += 1
@@ -176,8 +176,13 @@ extension VaultStore {
                 }
                 // Made with its first item, so a folder where nothing works leaves no empty album.
                 if let folder = job.folder, made[folder.url] == nil {
-                    made[folder.url] = createAlbum(unusedAlbumName(folder.name), items: [id]).id
-                    result.folders?.albums += 1
+                    // The same folder again goes on with the album it made last time.
+                    if result.copies > before, let same = albums.first(where: { $0.name == folder.name && $0.itemIDs.contains(id) }) {
+                        made[folder.url] = same.id
+                    } else {
+                        made[folder.url] = createAlbum(unusedAlbumName(folder.name), items: [id]).id
+                        result.folders?.albums += 1
+                    }
                 }
                 if job.removesFile, let file = job.file { try? FileManager.default.removeItem(at: file) }
                 if let asset = job.assetID { result.originals.append(asset) }

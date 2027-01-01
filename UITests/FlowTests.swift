@@ -67,6 +67,11 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(position.label.contains("1 of 40"), position.label)
         sleep(1)
         shot("06-photo")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        sleep(1)
+        shot("06b-photo-full")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        XCTAssertTrue(position.waitForExistence(timeout: 5))
         app.swipeLeft()
         let time = app.staticTexts["video.time"]
         XCTAssertTrue(time.waitForExistence(timeout: 5))
@@ -98,6 +103,29 @@ final class FlowTests: XCTestCase {
         sleep(1)
         if !position.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); sleep(1) }
         XCTAssertTrue(position.label.contains("6 of 40"), position.label)
+        app.buttons["More"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Viewer Settings"].waitForExistence(timeout: 5))
+        shot("11b-viewer-menu")
+        app.buttons["Viewer Settings"].tap()
+        XCTAssertTrue(app.switches["Shrink Videos"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("11c-viewer-settings")
+        app.buttons["Done"].tap()
+        sleep(1)
+        app.buttons["Edit"].tap()
+        XCTAssertTrue(app.buttons["Turn Right"].waitForExistence(timeout: 5))
+        sleep(1)
+        app.buttons["Turn Right"].tap()
+        app.buttons["1:1"].tap()
+        sleep(1)
+        shot("11d-editor-crop")
+        app.buttons["Filters"].tap()
+        app.buttons["Noir"].tap()
+        sleep(1)
+        shot("11e-editor-filter")
+        app.buttons["Save Copy"].tap()
+        XCTAssertTrue(app.buttons["Info"].waitForExistence(timeout: 10))
+        sleep(2)
         app.buttons["Info"].tap()
         XCTAssertTrue(app.staticTexts["Dimensions"].waitForExistence(timeout: 5))
         shot("12-info")
@@ -110,6 +138,11 @@ final class FlowTests: XCTestCase {
         // Pull down to close.
         let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
         middle.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)))
+        XCTAssertTrue(position.waitForNonExistence(timeout: 5))
+        cells.element(boundBy: 0).tap()
+        XCTAssertTrue(position.waitForExistence(timeout: 5))
+        XCTAssertTrue(position.label.contains("of 40"), "the edited copy is there: \(position.label)")
+        app.buttons["viewer.back"].tap()
         XCTAssertTrue(position.waitForNonExistence(timeout: 5))
 
         app.buttons["Select"].firstMatch.tap()
@@ -226,6 +259,115 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Beach"].exists)
         sleep(1)
         shot("35-albums")
+    }
+
+    private let files = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
+
+    private func inFiles(_ name: String) -> XCUIElement {
+        files.cells.matching(NSPredicate(format: "label BEGINSWITH %@ OR identifier BEGINSWITH %@", name, name)).firstMatch
+    }
+
+    /// Copies the Holiday folder in the Files app.
+    private func copyHoliday() {
+        files.launch()
+        if !inFiles("Holiday").waitForExistence(timeout: 10) {
+            for place in ["Browse", "Browse", "On My iPhone"] where !inFiles("Holiday").exists {
+                let step = files.descendants(matching: .any).matching(NSPredicate(format: "label == %@", place)).firstMatch
+                if step.waitForExistence(timeout: 5) { step.tap(); sleep(2) }
+            }
+        }
+        shot("50-files")
+        XCTAssertTrue(inFiles("Holiday").waitForExistence(timeout: 10), files.debugDescription)
+        inFiles("Holiday").press(forDuration: 1.5)
+        XCTAssertTrue(files.buttons["Copy"].waitForExistence(timeout: 5))
+        files.buttons["Copy"].tap()
+        sleep(2)
+    }
+
+    private func allowPaste() {
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if board.buttons["Allow Paste"].waitForExistence(timeout: 5) { board.buttons["Allow Paste"].tap() }
+    }
+
+    /// Copy a folder in Files, then paste it in the app.
+    func testFolderPaste() {
+        setUpCode("0258", "-foreign-signature")
+        copyHoliday()
+        app.activate()
+        XCTAssertTrue(app.buttons["key.7"].waitForExistence(timeout: 10))
+        openLibrary("0258")
+        addMenu("Import Folder as Album")
+        XCTAssertTrue(app.alerts["Import a Folder"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("51-folder-help")
+        app.alerts.buttons["Paste Folder"].tap()
+        allowPaste()
+        XCTAssertTrue(app.alerts["Import finished"].waitForExistence(timeout: 30))
+        shot("52-pasted")
+        XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS '3 items are now hidden here, in 2 new albums.'")).firstMatch.exists)
+    }
+
+    /// Put a folder in the app's own folder in Files.
+    func testFolderDrop() {
+        setUpCode("0258", "-foreign-signature")
+        copyHoliday()
+        XCTAssertTrue(inFiles("Calculator").waitForExistence(timeout: 10), files.debugDescription)
+        inFiles("Calculator").tap()
+        sleep(2)
+        files.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.5)
+        shot("53-files-calculator")
+        XCTAssertTrue(files.descendants(matching: .any).matching(NSPredicate(format: "label == 'Paste'")).firstMatch.waitForExistence(timeout: 5), files.debugDescription)
+        files.descendants(matching: .any).matching(NSPredicate(format: "label == 'Paste'")).firstMatch.tap()
+        sleep(4)
+        shot("54-dropped")
+        app.activate()
+        XCTAssertTrue(app.buttons["key.7"].waitForExistence(timeout: 10))
+        openLibrary("0258")
+        XCTAssertTrue(app.alerts["Import from Files?"].waitForExistence(timeout: 10))
+        shot("55-drop-question")
+        app.alerts.buttons["Import and Remove"].tap()
+        XCTAssertTrue(app.alerts["Import finished"].waitForExistence(timeout: 30))
+        shot("56-drop-finished")
+        XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS '3 items are now hidden here, in 2 new albums.'")).firstMatch.exists)
+    }
+
+    /// Backs up to Files and restores from there, through the real Files screens.
+    func testBackup() {
+        setUpCode("0258")
+        openLibrary("0258")
+        app.tabBars.buttons["Settings"].tap()
+        let make = app.buttons["Back Up Library…"], restore = app.buttons["Restore from Backup…"]
+        for _ in 0..<8 where !(restore.exists && restore.isHittable) { app.swipeUp() }
+        sleep(1)
+        shot("60-settings-backup")
+        make.tap()
+        XCTAssertTrue(app.secureTextFields["backup.password"].waitForExistence(timeout: 5))
+        app.secureTextFields["backup.password"].tap()
+        app.secureTextFields["backup.password"].typeText("horse123")
+        app.secureTextFields["backup.again"].tap()
+        app.secureTextFields["backup.again"].typeText("horse123")
+        shot("61-password")
+        app.navigationBars["Back Up"].buttons["Back Up"].tap()
+        let save = app.buttons.matching(NSPredicate(format: "label == 'Save' OR label == 'Move' OR label == 'Copy' OR label == 'Open'")).firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 60), app.debugDescription)
+        sleep(4)
+        shot("62-save")
+        if !save.isEnabled {
+            let here = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'On My iPhone'")).firstMatch
+            if here.waitForExistence(timeout: 5) { here.tap(); sleep(2) }
+        }
+        save.tap()
+        sleep(4)
+        shot("63-saved")
+        restore.tap()
+        find("Calculator 20").tap()
+        XCTAssertTrue(app.secureTextFields["backup.password"].waitForExistence(timeout: 15), app.debugDescription)
+        app.secureTextFields["backup.password"].tap()
+        app.secureTextFields["backup.password"].typeText("horse123")
+        app.navigationBars["Restore"].buttons["Restore"].tap()
+        XCTAssertTrue(app.alerts["Restore finished"].waitForExistence(timeout: 60))
+        shot("64-restored")
+        XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS '40 were already here'")).firstMatch.exists)
     }
 
     func testDecoyLockingAndRelaunch() {

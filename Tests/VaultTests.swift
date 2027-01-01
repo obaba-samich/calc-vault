@@ -1,5 +1,7 @@
 import AVFoundation
+import CoreImage
 import CryptoKit
+import UIKit
 import XCTest
 import zlib
 @testable import Calculator
@@ -61,12 +63,12 @@ final class VaultTests: XCTestCase {
         store.createAlbum("Trip")
 
         let files = FileManager.default
-        let photo = try Data(contentsOf: DemoData.photo(1, size: CGSize(width: 400, height: 300)))
+        func photo(_ i: Int) throws -> Data { try Data(contentsOf: DemoData.photo(i, size: CGSize(width: 400, height: 300))) }
         let movie = try Data(contentsOf: await DemoData.movie(seconds: 1, size: CGSize(width: 320, height: 240)))
         let text = Data("hi".utf8)
         let contents: [(String, Data)] = [
-            ("Trip/b10.jpg", photo), ("Trip/b2.JPG", photo), ("Trip/clip.mov", movie), ("Trip/notes.txt", text), ("Trip/song.mp3", text),
-            ("Trip/.DS_Store", text), ("Trip/.hidden/x.jpg", photo), ("Trip/Beach/one.jpg", photo),
+            ("Trip/b10.jpg", try photo(1)), ("Trip/b2.JPG", try photo(2)), ("Trip/clip.mov", movie), ("Trip/notes.txt", text), ("Trip/song.mp3", text),
+            ("Trip/.DS_Store", text), ("Trip/.hidden/x.jpg", try photo(3)), ("Trip/Beach/one.jpg", try photo(4)),
             ("Trip/Beach/.late.jpg.icloud", text), ("Trip/Broken/bad.jpg", text), ("Trip/Papers/a.pdf", text),
         ]
         for (path, data) in contents {
@@ -109,10 +111,10 @@ final class VaultTests: XCTestCase {
         let record = VaultRecord(id: UUID(), role: .main, salt: Data(), rounds: 1, wrappedKey: Data(), codeLength: 4)
         defer { try? FileManager.default.removeItem(at: Passcodes.folder(record.id)) }
         let store = try await VaultStore.open(UnlockedVault(record: record, key: key))
-        let photo = try Data(contentsOf: DemoData.photo(1, size: CGSize(width: 400, height: 300)))
+        func photo(_ i: Int) throws -> Data { try Data(contentsOf: DemoData.photo(i, size: CGSize(width: 400, height: 300))) }
         let movie = try Data(contentsOf: await DemoData.movie(seconds: 1, size: CGSize(width: 320, height: 240)))
-        for (path, data) in [("Trip/b10.jpg", photo), ("Trip/b2.jpg", photo), ("Trip/Café/clip.mov", movie),
-                             ("Trip/notes.txt", Data("hi".utf8)), ("Trip/.hidden.jpg", photo)] {
+        for (path, data) in [("Trip/b10.jpg", try photo(1)), ("Trip/b2.jpg", try photo(2)), ("Trip/Café/clip.mov", movie),
+                             ("Trip/notes.txt", Data("hi".utf8)), ("Trip/.hidden.jpg", try photo(3))] {
             let url = folder.appendingPathComponent(path)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: url)
@@ -240,5 +242,180 @@ final class VaultTests: XCTestCase {
         try Data("junk".utf8).write(to: again.blobs.folder.appendingPathComponent("index"))
         try Data("junk".utf8).write(to: again.blobs.folder.appendingPathComponent("index.old"))
         do { _ = try await VaultStore.open(vault); XCTFail("opened a damaged library as empty") } catch {}
+    }
+
+    private func emptyStore() async throws -> VaultStore {
+        let record = VaultRecord(id: UUID(), role: .main, salt: Data(), rounds: 1, wrappedKey: Data(), codeLength: 4)
+        addTeardownBlock { try? FileManager.default.removeItem(at: Passcodes.folder(record.id)) }
+        return try await VaultStore.open(UnlockedVault(record: record, key: SymmetricKey(size: .bits256)))
+    }
+
+    private func put(_ data: Data, _ path: String) throws -> URL {
+        let url = folder.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url)
+        return url
+    }
+
+    private func picture(_ i: Int) throws -> Data { try Data(contentsOf: DemoData.photo(i, size: CGSize(width: 400, height: 300))) }
+
+    func testLibrariesFromOlderVersionsStillOpen() throws {
+        let old = """
+        {"version":1,"albums":[],"items":[{"id":"\(UUID())","kind":"video","name":"a","ext":"mov","width":1,"height":2,"duration":3,
+        "created":1,"added":2,"bytes":4,"favorite":true,"caption":"hi"}]}
+        """
+        let index = try JSONDecoder().decode(VaultIndex.self, from: Data(old.utf8))
+        XCTAssertEqual(index.items.first?.caption, "hi")
+        XCTAssertNil(index.items.first?.resumeAt)
+        XCTAssertNil(index.items.first?.text)
+    }
+
+    func testDuplicatesAreSkippedAndFound() async throws {
+        let store = try await emptyStore()
+        let a = try put(picture(1), "a.jpg"), b = try put(picture(1), "b.jpg"), c = try put(picture(2), "c.jpg")
+        let album = store.createAlbum("A")
+        await store.importFiles([a, c])
+        await store.importFiles([b], album: album.id)
+        XCTAssertEqual(store.library.count, 2)
+        XCTAssertEqual(store.summary?.copies, 1)
+        XCTAssertEqual(store.items(in: store.albums[0]).map(\.name), ["a"], "the one that's there goes into the album")
+
+        UserDefaults.standard.set(false, forKey: Prefs.skipsCopies)
+        defer { UserDefaults.standard.removeObject(forKey: Prefs.skipsCopies) }
+        await store.importFiles([b], album: album.id)
+        XCTAssertEqual(store.library.count, 3)
+        let extra = try XCTUnwrap(store.library.first { $0.name == "b" })
+        store.setFavorite([extra.id], true)
+        store.remove([try XCTUnwrap(store.library.first { $0.name == "a" }).id], from: album.id)
+        let groups = Copies.groups(store.library, blobs: store.blobs)
+        XCTAssertEqual(groups.map { $0.map(\.name) }, [["a", "b"]])
+        store.keepOne(of: groups)
+        XCTAssertEqual(Set(store.library.map(\.name)), ["a", "c"])
+        XCTAssertEqual(store.trash.map(\.name), ["b"])
+        XCTAssertEqual(store.items(in: store.albums[0]).map(\.name), ["a"])
+        XCTAssertTrue(try XCTUnwrap(store.library.first { $0.name == "a" }).favorite)
+    }
+
+    func testFolderInFiles() async throws {
+        let store = try await emptyStore(), files = FileManager.default
+        for (path, data) in [("Drop/Trip/one.jpg", try picture(1)), ("Drop/Trip/Beach/two.jpg", try picture(2)), ("Drop/loose.jpg", try picture(3)),
+                             ("Drop/Papers/notes.txt", Data("hi".utf8)), ("Drop/Papers/broken.jpg", Data("hi".utf8)), ("Zipped/four.jpg", try picture(4))] {
+            _ = try put(data, path)
+        }
+        let drop = folder.appendingPathComponent("Drop")
+        try files.moveItem(at: compress(folder.appendingPathComponent("Zipped")), to: drop.appendingPathComponent("Zipped.zip"))
+        XCTAssertEqual(DropFolder.waiting(drop), 5)
+        await store.importDropped(from: drop)
+        XCTAssertEqual(Set(store.library.map(\.name)), ["one", "two", "loose", "four"])
+        XCTAssertEqual(store.albums.map(\.name).sorted(), ["Beach", "Trip", "Zipped"])
+        // Only what came in safely is gone. The zip stays too, because not everything worked.
+        XCTAssertEqual(Set(try files.subpathsOfDirectory(atPath: drop.path)), ["Papers", "Papers/notes.txt", "Papers/broken.jpg", "Zipped.zip"])
+        try files.removeItem(at: drop.appendingPathComponent("Papers"))
+        await store.importDropped(from: drop)
+        XCTAssertEqual(try files.subpathsOfDirectory(atPath: drop.path), [])
+        XCTAssertEqual(store.library.count, 4)
+        XCTAssertEqual(store.albums.count, 3, "the same zip again makes no second album")
+    }
+
+    func testPastedFolder() async throws {
+        let store = try await emptyStore()
+        _ = try put(picture(1), "Trip/one.jpg")
+        _ = try put(picture(2), "Trip/Beach/two.jpg")
+        let provider = NSItemProvider()
+        let trip = folder.appendingPathComponent("Trip")
+        provider.registerFileRepresentation(forTypeIdentifier: "public.folder", fileOptions: [], visibility: .all) { done in
+            done(trip, false, nil)
+            return nil
+        }
+        await store.importPasted([provider])
+        XCTAssertEqual(store.library.count, 2, store.summary?.reason ?? "")
+        XCTAssertEqual(store.albums.count, 2)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: trip.appendingPathComponent("one.jpg").path))
+    }
+
+    func testBackupAndRestore() async throws {
+        let store = try await emptyStore()
+        let a = try put(picture(1), "a.jpg")
+        let live = ImportSource(main: try put(picture(2), "live/l.jpg"), live: try await DemoData.movie(seconds: 1, size: CGSize(width: 320, height: 240)))
+        let movie = try await DemoData.movie(seconds: 2, size: CGSize(width: 320, height: 240)), original = try Data(contentsOf: movie)
+        await store.importFiles([a])
+        let liveID = try await store.add(live, to: nil).id, video = try await store.add(ImportSource(main: movie), to: nil)
+        let album = store.createAlbum("Trip", items: [video.id, liveID])
+        store.setCaption(video.id, "hello")
+        let made = await store.backUp(password: "correct horse")
+        let url = try XCTUnwrap(made, store.message ?? "")
+
+        XCTAssertThrowsError(try BackupReader(url, password: "wrong horse"))
+        let other = try await emptyStore()
+        await other.restore(try BackupReader(url, password: "correct horse"))
+        XCTAssertEqual(other.summary?.added, 3)
+        XCTAssertEqual(other.library.map(\.id), store.library.map(\.id))
+        XCTAssertEqual(other.items(in: try XCTUnwrap(other.albums.first { $0.id == album.id })).map(\.id), [video.id, liveID])
+        XCTAssertEqual(other.item(video.id)?.caption, "hello")
+        XCTAssertEqual(try other.blobs.data(video.id, .main), original)
+        XCTAssertEqual(try other.blobs.data(liveID, .live), try store.blobs.data(liveID, .live))
+        let again = try await VaultStore.open(other.vault)
+        XCTAssertEqual(again.library.count, 3)
+
+        // A second time changes nothing.
+        await other.restore(try BackupReader(url, password: "correct horse"))
+        XCTAssertEqual(other.summary?.copies, 3)
+        XCTAssertEqual(other.library.count, 3)
+
+        // A backup that was cut off gives back what it can, and damage is never let through.
+        let bytes = try Data(contentsOf: url)
+        let cut = try put(bytes.dropLast(1000), "cut.backup")
+        let partly = try await emptyStore()
+        await partly.restore(try BackupReader(cut, password: "correct horse"))
+        XCTAssertEqual([partly.summary?.added, partly.summary?.failed], [2, 1])
+        var flipped = bytes
+        flipped[bytes.count - 2000] ^= 1
+        let bad = try put(flipped, "bad.backup")
+        let damaged = try await emptyStore()
+        await damaged.restore(try BackupReader(bad, password: "correct horse"))
+        XCTAssertEqual(damaged.summary?.failed, 1)
+        XCTAssertThrowsError(try BackupReader(a, password: "x"), "not a backup")
+    }
+
+    func testPhotoEdit() throws {
+        let context = CIContext(), data = try picture(1)
+        func size(_ edit: PhotoEdit) throws -> [CGFloat] {
+            let image = try XCTUnwrap(try UIImage(data: edit.export(data, using: context)))
+            return [image.size.width * image.scale, image.size.height * image.scale]
+        }
+        XCTAssertEqual(try size(PhotoEdit()), [400, 300])
+        XCTAssertEqual(try size(PhotoEdit(turns: 1)), [300, 400])
+        XCTAssertEqual(try size(PhotoEdit(crop: CGRect(x: 0.5, y: 0, width: 0.5, height: 1))), [200, 300])
+        XCTAssertEqual(try size(PhotoEdit(look: .noir, exposure: 0.3, contrast: 0.2, saturation: -0.2, warmth: 0.5, sharpness: 0.5)), [400, 300])
+
+        // The top left of a picture that is red there and blue everywhere else.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let marked = UIGraphicsImageRenderer(size: CGSize(width: 200, height: 100), format: format).jpegData(withCompressionQuality: 1) { c in
+            UIColor.blue.setFill(); c.fill(CGRect(x: 0, y: 0, width: 200, height: 100))
+            UIColor.red.setFill(); c.fill(CGRect(x: 0, y: 0, width: 100, height: 50))
+        }
+        func isRed(_ edit: PhotoEdit) throws -> Bool {
+            let image = try XCTUnwrap(try CIImage(data: edit.export(marked, using: context)))
+            var pixel = [UInt8](repeating: 0, count: 4)
+            context.render(image, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: image.extent.midX, y: image.extent.midY, width: 1, height: 1),
+                           format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
+            return pixel[0] > 150 && pixel[2] < 100
+        }
+        let corner = CGRect(x: 0, y: 0, width: 0.5, height: 0.5), opposite = CGRect(x: 0.5, y: 0, width: 0.5, height: 0.5)
+        XCTAssertTrue(try isRed(PhotoEdit(crop: corner)))
+        XCTAssertFalse(try isRed(PhotoEdit(crop: opposite)))
+        XCTAssertTrue(try isRed(PhotoEdit(turns: 1, crop: opposite)), "turning right takes the top left to the top right")
+        XCTAssertTrue(try isRed(PhotoEdit(mirrored: true, crop: opposite)))
+    }
+
+    func testTextInPhotos() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let card = UIGraphicsImageRenderer(size: CGSize(width: 1000, height: 400), format: format).pngData { c in
+            UIColor.white.setFill(); c.fill(CGRect(x: 0, y: 0, width: 1000, height: 400))
+            ("GIFT CARD" as NSString).draw(at: CGPoint(x: 80, y: 120), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 130)])
+        }
+        XCTAssertTrue(try TextReader.text(in: card).uppercased().contains("GIFT"))
     }
 }
