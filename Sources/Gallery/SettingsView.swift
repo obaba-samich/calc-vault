@@ -86,6 +86,8 @@ struct SettingsView: View {
                     Toggle("Skip Duplicates", isOn: $skipsCopies)
                 }
 
+                BackupSection()
+
                 Section("Library") {
                     LabeledContent("Photos", value: "\(store.library.filter { !$0.isVideo }.count)")
                     LabeledContent("Videos", value: "\(store.library.filter(\.isVideo).count)")

@@ -14,6 +14,7 @@ struct ImportSource: Sendable {
 @MainActor @Observable
 final class ImportProgress {
     var isRunning = false
+    var title = "Hiding"
     /// 0 while folders are still being looked through.
     var total = 0
     var done = 0

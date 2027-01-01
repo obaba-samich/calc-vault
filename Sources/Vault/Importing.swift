@@ -21,6 +21,8 @@ struct ImportSummary: Identifiable {
     /// Files that were already in the library.
     var copies = 0
     var reason: String?
+    /// It was a backup being restored.
+    var restored = false
     /// Originals of items that were encrypted, checked and saved.
     var originals: [String] = []
     /// Set when whole folders were imported.
@@ -135,18 +137,25 @@ extension VaultStore {
     @discardableResult
     private func runImport(album: UUID? = nil, find: (inout ImportSummary) async -> [ImportJob]) async -> ImportSummary? {
         guard !importer.isRunning else { return nil }
-        importer.isRunning = true
-        importer.total = 0
-        importer.done = 0
-        importer.cancelled = false
-        UIApplication.shared.isIdleTimerDisabled = true
-        var background = UIBackgroundTaskIdentifier.invalid
-        background = UIApplication.shared.beginBackgroundTask {
-            UIApplication.shared.endBackgroundTask(background)
-            background = .invalid
+        var result = ImportSummary()
+        await whileBusy { await run(find, album, &result) }
+
+        // Locked meanwhile: never prompt over the calculator. Ask the next time it's opened.
+        if let ended = whenImportEnds {
+            whenImportEnds = nil
+            if UserDefaults.standard.string(forKey: Prefs.afterImport) == "keep" { result.originals = [] }
+            ended(result.isWorthShowing ? result : nil)
+            return result
         }
 
-        var result = ImportSummary()
+        let mode = UserDefaults.standard.string(forKey: Prefs.afterImport) ?? "ask"
+        if mode == "remove", !result.originals.isEmpty { await removeOriginals(result.originals) }
+        if mode != "ask" { result.originals = [] }
+        if result.isWorthShowing { summary = result }
+        return result
+    }
+
+    private func run(_ find: (inout ImportSummary) async -> [ImportJob], _ album: UUID?, _ result: inout ImportSummary) async {
         let jobs = await find(&result)
         importer.total = jobs.count
         var made: [URL: UUID] = [:]
@@ -178,23 +187,25 @@ extension VaultStore {
             }
             importer.done += 1
         }
+    }
 
+    /// Keeps the phone awake and the banner up while something long runs.
+    func whileBusy<T>(_ title: String = "Hiding", _ body: () async -> T) async -> T {
+        importer.title = title
+        importer.total = 0
+        importer.done = 0
+        importer.cancelled = false
+        importer.isRunning = true
+        UIApplication.shared.isIdleTimerDisabled = true
+        var background = UIBackgroundTaskIdentifier.invalid
+        background = UIApplication.shared.beginBackgroundTask {
+            UIApplication.shared.endBackgroundTask(background)
+            background = .invalid
+        }
+        let result = await body()
         importer.isRunning = false
         UIApplication.shared.isIdleTimerDisabled = false
-        defer { if background != .invalid { UIApplication.shared.endBackgroundTask(background) } }
-
-        // Locked meanwhile: never prompt over the calculator. Ask the next time it's opened.
-        if let ended = whenImportEnds {
-            whenImportEnds = nil
-            if UserDefaults.standard.string(forKey: Prefs.afterImport) == "keep" { result.originals = [] }
-            ended(result.isWorthShowing ? result : nil)
-            return result
-        }
-
-        let mode = UserDefaults.standard.string(forKey: Prefs.afterImport) ?? "ask"
-        if mode == "remove", !result.originals.isEmpty { await removeOriginals(result.originals) }
-        if mode != "ask" { result.originals = [] }
-        if result.isWorthShowing { summary = result }
+        if background != .invalid { UIApplication.shared.endBackgroundTask(background) }
         return result
     }
 

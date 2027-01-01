@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 enum VaultError: LocalizedError {
-    case damaged, shortRead, unsupported, keychain(OSStatus), noKey, saveFailed, lockedZip
+    case damaged, shortRead, unsupported, keychain(OSStatus), noKey, saveFailed, lockedZip, wrongPassword, noSpace(Int64)
 
     var errorDescription: String? {
         switch self {
@@ -12,6 +12,8 @@ enum VaultError: LocalizedError {
         case .keychain(let status): return "The keychain refused the request (\(status))."
         case .noKey: return "The key for this library is missing."
         case .lockedZip: return "The zip has a password. Unzip it in the Files app first."
+        case .wrongPassword: return "That's not the password of this backup."
+        case .noSpace(let bytes): return "There isn't enough free space. This needs about \(bytes.formatted(.byteCount(style: .file)))."
         case .saveFailed: return "Couldn't save. The phone may be out of space."
         }
     }
@@ -62,6 +64,15 @@ enum SealedFile {
         }
     }
 
+    /// Decrypts with one key and encrypts with another, a block at a time and never on disk.
+    static func reseal(_ reader: SealedReader, to destination: URL, key: SymmetricKey) throws {
+        var offset = 0
+        try write(length: UInt64(reader.length), to: destination, key: key) { count in
+            defer { offset += count }
+            return try reader.read(offset: offset, count: count)
+        }
+    }
+
     private static func write(length: UInt64, to destination: URL, key: SymmetricKey,
                               next: (Int) throws -> Data) throws {
         let temporary = destination.appendingPathExtension("tmp")
@@ -104,14 +115,18 @@ enum SealedFile {
 final class SealedReader: @unchecked Sendable {
     let length: Int
     private let handle: FileHandle
+    /// Where the sealed file starts, when it's stored inside a bigger one.
+    private let base: UInt64
     private let key: SymmetricKey
     private let header: Data
     private let block: Int
     private let lock = NSLock()
     private var cached: (index: Int, data: Data)?
 
-    init(url: URL, key: SymmetricKey) throws {
+    init(url: URL, key: SymmetricKey, within part: Range<UInt64>? = nil) throws {
         handle = try FileHandle(forReadingFrom: url)
+        base = part?.lowerBound ?? 0
+        try handle.seek(toOffset: base)
         self.key = key
         guard let head = try handle.read(upToCount: SealedFile.headerSize), head.count == SealedFile.headerSize,
               head.prefix(4) == SealedFile.magic else { throw VaultError.damaged }
@@ -122,7 +137,7 @@ final class SealedReader: @unchecked Sendable {
         block = Int(size)
         length = Int(plain)
         let blocks = (length + block - 1) / block
-        let end = try handle.seekToEnd()
+        let end = try part.map { $0.upperBound - $0.lowerBound } ?? handle.seekToEnd()
         guard end == UInt64(SealedFile.headerSize + length + blocks * SealedFile.overhead) else { throw VaultError.damaged }
     }
 
@@ -171,7 +186,7 @@ final class SealedReader: @unchecked Sendable {
     private func open(_ index: Int) throws -> Data {
         if let cached, cached.index == index { return cached.data }
         let plainSize = min(block, length - index * block)
-        try handle.seek(toOffset: UInt64(SealedFile.headerSize + index * (block + SealedFile.overhead)))
+        try handle.seek(toOffset: base + UInt64(SealedFile.headerSize + index * (block + SealedFile.overhead)))
         guard let raw = try handle.read(upToCount: plainSize + SealedFile.overhead),
               raw.count == plainSize + SealedFile.overhead else { throw VaultError.damaged }
         let data = try AES.GCM.open(AES.GCM.SealedBox(combined: raw), using: key,

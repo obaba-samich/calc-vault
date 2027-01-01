@@ -229,4 +229,30 @@ final class VaultStore {
         rebuild()
         return item
     }
+
+    // MARK: Restoring
+
+    /// Puts an item from a backup back under its old identity.
+    func bringBack(_ item: MediaItem, from backup: BackupReader) async throws {
+        let blobs = blobs
+        try await Task.detached(priority: .userInitiated) { try backup.copy(item, into: blobs) }.value
+        byID[item.id] = item
+        do { try await saveNow() } catch {
+            byID[item.id] = nil
+            blobs.delete(item.id)
+            throw error
+        }
+        rebuild()
+    }
+
+    func mergeAlbums(_ old: [Album]) {
+        for var album in old {
+            album.itemIDs.removeAll { byID[$0] == nil }
+            if let i = albums.firstIndex(where: { $0.id == album.id }) {
+                albums[i].itemIDs += album.itemIDs.filter { !albums[i].itemIDs.contains($0) }
+            } else { albums.append(album) }
+        }
+        revision += 1
+        save()
+    }
 }

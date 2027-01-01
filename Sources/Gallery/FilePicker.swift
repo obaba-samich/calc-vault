@@ -32,6 +32,7 @@ final class FilePicker: NSObject, UIDocumentPickerDelegate {
     private static var current: FilePicker?
     private let picker: UIDocumentPickerViewController
     private let picked: ([URL]) -> Void
+    private var cancelled: (() -> Void)?
     private var window: UIWindow?
 
     static func show(_ kind: Kind, picked: @escaping ([URL]) -> Void) {
@@ -42,9 +43,10 @@ final class FilePicker: NSObject, UIDocumentPickerDelegate {
         open(picker, picked)
     }
 
-    /// Moves `file` to wherever the person chooses.
-    static func save(_ file: URL, saved: @escaping () -> Void) {
-        open(UIDocumentPickerViewController(forExporting: [file], asCopy: false)) { _ in saved() }
+    /// Puts a copy of `file` wherever the person chooses. Says whether they did.
+    static func save(_ file: URL, done: @escaping (Bool) -> Void) {
+        open(UIDocumentPickerViewController(forExporting: [file], asCopy: true)) { _ in done(true) }
+        current?.cancelled = { done(false) }
     }
 
     private static func open(_ picker: UIDocumentPickerViewController, _ picked: @escaping ([URL]) -> Void) {
@@ -90,7 +92,7 @@ final class FilePicker: NSObject, UIDocumentPickerDelegate {
             // Locked or replaced meanwhile: the window is already gone, and so is the library.
             guard Self.current === self else { return }
             Self.close()
-            if !urls.isEmpty { picked(urls) }
+            if urls.isEmpty { cancelled?() } else { picked(urls) }
         }
     }
 

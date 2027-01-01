@@ -44,7 +44,7 @@ struct GalleryRoot: View {
                 withAnimation { store.deleteForever(Set(selection.ids)) }
             }
         } message: { _ in Text("This can't be undone.") }
-        .alert("Import finished", isPresented: present($store.summary), presenting: store.summary) { summary in
+        .alert(store.summary?.restored == true ? "Restore finished" : "Import finished", isPresented: present($store.summary), presenting: store.summary) { summary in
             if summary.originals.isEmpty {
                 Button("OK") {}
             } else {
@@ -63,6 +63,13 @@ struct GalleryRoot: View {
 
     private func text(for summary: ImportSummary) -> String {
         var lines: [String] = []
+        if summary.restored {
+            lines.append(summary.added == 1 ? "1 item was restored." : "\(summary.added) items were restored.")
+            if summary.copies > 0 { lines.append(summary.copies == 1 ? "1 was already here." : "\(summary.copies) were already here.") }
+            if summary.failed > 0 { lines.append("\(summary.failed) couldn't be restored.") }
+            if let reason = summary.reason { lines.append(reason) }
+            return lines.joined(separator: "\n")
+        }
         let place = switch summary.folders?.albums ?? 0 {
         case 0: "here"
         case 1: "here, in a new album"
@@ -121,13 +128,13 @@ private struct ImportBanner: View {
     var body: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 7) {
-                Text(progress.total == 0 ? "Looking for photos and videos…" : "Hiding \(min(progress.done + 1, progress.total)) of \(progress.total)").font(.subheadline.weight(.semibold))
+                Text(progress.total == 0 ? "Getting ready…" : "\(progress.title) \(min(progress.done + 1, progress.total)) of \(progress.total)").font(.subheadline.weight(.semibold))
                 ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
             }
             Button { progress.cancelled = true } label: {
                 Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary)
             }
-            .accessibilityLabel("Stop importing")
+            .accessibilityLabel("Stop")
         }
         .padding(14)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
