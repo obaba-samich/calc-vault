@@ -56,6 +56,7 @@ final class FlowTests: XCTestCase {
         }
         XCTAssertEqual(questions, 4, "Photos, camera, microphone and Face ID")
         XCTAssertFalse(app.buttons["permissions.continue"].exists, "still asking after a minute")
+        sleep(6) // the Face ID box covers some keys while it fades out
     }
 
     private func openLibrary(_ code: String) {
