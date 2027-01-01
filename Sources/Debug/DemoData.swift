@@ -36,7 +36,8 @@ enum DemoData {
         } catch { store.message = "Demo failed: \(error)" }
     }
 
-    private static func date(_ i: Int) -> Date { Date.now.addingTimeInterval(-Double(i) * 86_400 * 2.1 - 600) }
+    /// Fixed, so the month sections are the same whenever the tests run.
+    private static func date(_ i: Int) -> Date { Date(timeIntervalSince1970: 1_780_000_000).addingTimeInterval(-Double(i) * 86_400 * 2.1 - 600) }
 
     static func photo(_ i: Int, size: CGSize) throws -> URL {
         let format = UIGraphicsImageRendererFormat()
