@@ -138,7 +138,7 @@ final class Passcodes {
 
     // MARK: Face ID
 
-    static var biometricsAvailable: Bool {
+    nonisolated static var biometricsAvailable: Bool {
         LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
     }
 
