@@ -310,9 +310,19 @@ final class FlowTests: XCTestCase {
     /// Put a folder in the app's own folder in Files.
     func testFolderDrop() {
         setUpCode("0258", "-foreign-signature")
+        openLibrary("0258")
+        app.tabBars.buttons["Settings"].tap()
+        let toggle = app.switches["Folder in Files"]
+        for _ in 0..<8 where !(toggle.exists && toggle.isHittable) { app.swipeUp() }
+        sleep(1)
+        toggle.switches.firstMatch.tap()
+        sleep(1)
+        shot("49-folder-on")
         copyHoliday()
         XCTAssertTrue(inFiles("Calculator").waitForExistence(timeout: 10), files.debugDescription)
         inFiles("Calculator").tap()
+        XCTAssertTrue(inFiles("Import").waitForExistence(timeout: 10), files.debugDescription)
+        inFiles("Import").tap()
         sleep(2)
         files.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.5)
         shot("53-files-calculator")

@@ -10,7 +10,7 @@ An iPhone calculator that hides a photo and video gallery. It works as a normal 
 - **Editor:** crop, turn, mirror, adjust and filter photos. Saves a copy, the original stays.
 - **Videos:** start by themselves, loop, scrub, 0.25× to 2× speed, double-tap the sides to skip, hold for 2×, save a frame. Long ones continue where you left them.
 - **Live Photos and GIFs** play too.
-- **Importing:** from Photos (originals, with an offer to remove them there afterwards), camera, Files or the clipboard. Whole folders from Files, or zips of them, become albums, one per folder, subfolders included. Exact copies are skipped. (iOS only allows picking folders directly when the app is signed under its own bundle ID. Otherwise copy the folder in Files and paste it in the app, put it in On My iPhone › Calculator, or zip it.)
+- **Importing:** from Photos (originals, with an offer to remove them there afterwards), camera, Files or the clipboard. Whole folders from Files, or zips of them, become albums, one per folder, subfolders included. Exact copies are skipped. (iOS only allows picking folders directly when the app is signed under its own bundle ID. Otherwise copy the folder in Files and paste it in the app, zip it, or turn on Folder in Files in the settings and put it in there.)
 - **Backup:** the whole library in one encrypted file with its own password, which can be restored into any copy of the app.
 - **Hiding:** locks when you leave, shows a calculator in the app switcher, can lock when placed face down or shaken, and can have a decoy library with its own code.
 
@@ -20,7 +20,7 @@ Each library has a random 256-bit key. The key is wrapped with one derived from 
 Things to know:
 - There is no reset. Without the code (or Face ID, if turned on), the library can't be opened.
 - Deleting the app deletes the library, so keep a backup.
-- The app has a folder in Files (On My iPhone › Calculator) for dropping things in. It's empty otherwise, and the library is never stored there.
+- Folder in Files is off by default, because it makes a visible folder (On My iPhone › Calculator). The library itself is never stored there.
 - A short numeric code relies on the iPhone's keychain for protection. It keeps out people holding your phone, not a forensic lab with your unlocked device.
 - This hasn't had an outside security audit.
 

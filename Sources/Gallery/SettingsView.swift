@@ -16,6 +16,7 @@ struct SettingsView: View {
 
     @State private var sheet: CodeSheet?
     @State private var erasing = false
+    @State private var dropFolder = DropFolder.isShown
     @State private var removingDecoy = false
 
     private enum CodeSheet: Identifiable {
@@ -77,13 +78,20 @@ struct SettingsView: View {
                     Text("Search for words in your photos, like a shop's name on a gift card. It all happens on this phone.")
                 }
 
-                Section("Importing") {
+                Section {
                     Picker("Originals in Photos", selection: $afterImport) {
                         Text("Ask every time").tag("ask")
                         Text("Always remove").tag("remove")
                         Text("Always keep").tag("keep")
                     }
                     Toggle("Skip Duplicates", isOn: $skipsCopies)
+                    if gallery.isMain {
+                        Toggle("Folder in Files", isOn: Binding(get: { dropFolder }, set: { DropFolder.show($0); dropFolder = DropFolder.isShown }))
+                    }
+                } header: { Text("Importing") } footer: {
+                    if gallery.isMain {
+                        Text("Folder in Files adds On My iPhone › Calculator › Import. Put photos, videos or whole folders in it, and they're brought in the next time you open your library. Anyone looking in Files can see that folder.")
+                    }
                 }
 
                 BackupSection()

@@ -50,7 +50,7 @@ struct AddMenu: View {
     private func explainFolders() {
         let help = UIAlertController(
             title: "Import a Folder",
-            message: "iOS won't let this copy of the app open folders directly. Pick one of these instead:\n\n1. In Files, hold the folder and tap Copy, then come back and tap Paste Folder.\n\n2. In Files, paste the folder into On My iPhone › Calculator, then open your library again.\n\n3. In Files, hold the folder and tap Compress, then choose the zip here.",
+            message: "iOS won't let this copy of the app open folders directly. Pick one of these instead:\n\n1. In Files, hold the folder and tap Copy, then come back and tap Paste Folder.\n\n2. In Files, hold the folder and tap Compress, then choose the zip here.\n\n3. Turn on Folder in Files in this app's settings and put the folder in there.",
             preferredStyle: .alert)
         help.addAction(UIAlertAction(title: "Paste Folder", style: .default) { _ in paste() })
         help.addAction(UIAlertAction(title: "Choose Zip", style: .default) { _ in pick(.zip) })

@@ -298,7 +298,7 @@ final class VaultTests: XCTestCase {
 
     func testFolderInFiles() async throws {
         let store = try await emptyStore(), files = FileManager.default
-        for (path, data) in [("Drop/Trip/one.jpg", try picture(1)), ("Drop/Trip/Beach/two.jpg", try picture(2)), ("Drop/loose.jpg", try picture(3)),
+        for (path, data) in [("Drop/Trip/one.jpg", try picture(1)), ("Drop/Trip/Beach/two.jpg", try picture(2)), ("Drop/Import/loose.jpg", try picture(3)),
                              ("Drop/Papers/notes.txt", Data("hi".utf8)), ("Drop/Papers/broken.jpg", Data("hi".utf8)), ("Zipped/four.jpg", try picture(4))] {
             _ = try put(data, path)
         }
@@ -309,10 +309,10 @@ final class VaultTests: XCTestCase {
         XCTAssertEqual(Set(store.library.map(\.name)), ["one", "two", "loose", "four"])
         XCTAssertEqual(store.albums.map(\.name).sorted(), ["Beach", "Trip", "Zipped"])
         // Only what came in safely is gone. The zip stays too, because not everything worked.
-        XCTAssertEqual(Set(try files.subpathsOfDirectory(atPath: drop.path)), ["Papers", "Papers/notes.txt", "Papers/broken.jpg", "Zipped.zip"])
+        XCTAssertEqual(Set(try files.subpathsOfDirectory(atPath: drop.path)), ["Import", "Papers", "Papers/notes.txt", "Papers/broken.jpg", "Zipped.zip"])
         try files.removeItem(at: drop.appendingPathComponent("Papers"))
         await store.importDropped(from: drop)
-        XCTAssertEqual(try files.subpathsOfDirectory(atPath: drop.path), [])
+        XCTAssertEqual(try files.subpathsOfDirectory(atPath: drop.path), ["Import"])
         XCTAssertEqual(store.library.count, 4)
         XCTAssertEqual(store.albums.count, 3, "the same zip again makes no second album")
     }
