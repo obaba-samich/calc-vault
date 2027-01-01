@@ -326,6 +326,7 @@ final class FlowTests: XCTestCase {
     func testFolderPaste() {
         setUpCode("0258", "-foreign-signature")
         copyHoliday()
+        XCTAssertFalse(inFiles("Calculator").exists, "Files must not show the app unless Folder in Files is on")
         app.activate()
         XCTAssertTrue(app.buttons["key.7"].waitForExistence(timeout: 10))
         openLibrary("0258")

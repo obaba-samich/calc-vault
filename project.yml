@@ -27,8 +27,9 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UIRequiresFullScreen: YES
-        # Shows the app's (normally empty) Documents folder in Files, so folders can be dropped in without a picker.
-        INFOPLIST_KEY_UIFileSharingEnabled: YES
+        # Lets the app's Documents folder show in Files, for Folder in Files. Files hides it while it's empty.
+        # Xcode has no build setting for UIFileSharingEnabled, so that one is in this file; the rest is generated.
+        INFOPLIST_FILE: Support/Info.plist
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Lets you remove originals after you import them."
