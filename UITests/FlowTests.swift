@@ -103,7 +103,7 @@ final class FlowTests: XCTestCase {
         sleep(1)
         if !position.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); sleep(1) }
         XCTAssertTrue(position.label.contains("6 of 40"), position.label)
-        app.buttons["More"].firstMatch.tap()
+        app.buttons["More"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() // also a menu
         XCTAssertTrue(app.buttons["Viewer Settings"].waitForExistence(timeout: 5))
         shot("11b-viewer-menu")
         app.buttons["Viewer Settings"].tap()
