@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.lockFaceDown) private var lockFaceDown = false
     @AppStorage(Prefs.shakeLock) private var shakeLock = false
     @AppStorage(Prefs.quickUnlock) private var quickUnlock = false
+    @AppStorage(Prefs.readsText) private var readsText = true
     @AppStorage(Prefs.afterImport) private var afterImport = "ask"
 
     @State private var sheet: CodeSheet?
@@ -68,6 +69,12 @@ struct SettingsView: View {
                 Section {
                     NavigationLink("Viewer") { ViewerSettings() }
                 } footer: { Text("Shrink to fit, transparent bars, videos and slideshow.") }
+
+                Section {
+                    Toggle("Find Text in Photos", isOn: $readsText)
+                } header: { Text("Search") } footer: {
+                    Text("Search for words in your photos, like a shop's name on a gift card. It all happens on this phone.")
+                }
 
                 Section("Importing") {
                     Picker("Originals in Photos", selection: $afterImport) {

@@ -88,6 +88,9 @@ struct ViewerView: View {
                 Button("Save to Photos", systemImage: "square.and.arrow.down") { gallery.saveToPhotos([item.id]) }
             }
             Button("Slideshow", systemImage: "play.rectangle.on.rectangle") { model.startSlideshow() }
+            if let text = item.text, !text.isEmpty {
+                Button("Copy Text", systemImage: "doc.on.doc") { UIPasteboard.general.string = text; gallery.show("Text Copied") }
+            }
             Button("Viewer Settings", systemImage: "gearshape") { model.showsSettings = true }
             if let playback = model.playback {
                 Button("Save This Frame", systemImage: "camera.viewfinder") { model.saveFrame() }
@@ -235,6 +238,12 @@ private struct InfoSheet: View {
                     LabeledContent("Size", value: item.bytes.formatted(.byteCount(style: .file)))
                     let albums = store.albums.filter { $0.itemIDs.contains(item.id) }.map(\.name)
                     if !albums.isEmpty { LabeledContent("Albums", value: albums.formatted()) }
+                }
+                if let text = item.text, !text.isEmpty {
+                    Section("Text in This Photo") {
+                        Text(text).font(.callout).textSelection(.enabled)
+                        Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+                    }
                 }
             }
             .navigationTitle("Info")

@@ -149,6 +149,7 @@ final class VaultStore {
     func setName(_ id: UUID, _ name: String) { edit([id]) { $0.name = name } }
     func setDate(_ id: UUID, _ date: Date) { edit([id]) { $0.created = date } }
     func setResume(_ id: UUID, _ time: Double?) { if let item = byID[id], item.resumeAt != time { edit([id]) { $0.resumeAt = time } } }
+    func setText(_ found: [UUID: String]) { if !found.isEmpty { edit(found.keys) { $0.text = found[$0.id] } } }
     func moveToTrash(_ ids: Set<UUID>) { edit(ids) { $0.deletedAt = .now } }
     func restore(_ ids: Set<UUID>) { edit(ids) { $0.deletedAt = nil } }
 

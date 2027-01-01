@@ -26,6 +26,7 @@ struct GalleryRoot: View {
             overlays.zIndex(2)
         }
         .tint(.orange)
+        .task { await store.readText() }
         .task {
             // The decoy never mentions these, or it would give away that there's something to hide.
             guard gallery.isMain, store.summary == nil, !store.importer.isRunning else { return }

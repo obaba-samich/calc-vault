@@ -57,7 +57,7 @@ struct LibraryView: View {
         return sort.sort(store.library.filter { item in
             guard filter.matches(item) else { return false }
             if words.isEmpty { return true }
-            let text = "\(item.name) \(item.caption) \(item.created.formatted(date: .complete, time: .omitted))".lowercased()
+            let text = "\(item.name) \(item.caption) \(item.text ?? "") \(item.created.formatted(date: .complete, time: .omitted))".lowercased()
             return words.allSatisfy { text.contains($0) }
         })
     }
@@ -81,7 +81,7 @@ struct LibraryView: View {
                                 else { ContentUnavailableView.search(text: search) }
                             }
                         }
-                        .searchable(text: $search, prompt: "Name, caption or date")
+                        .searchable(text: $search, prompt: "Name, caption, date or text in photos")
                 }
             }
             .navigationTitle(filter == .all ? "Library" : filter.rawValue)
