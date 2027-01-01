@@ -213,12 +213,12 @@ final class FlowTests: XCTestCase {
         app.alerts.buttons["OK"].tap()
 
         addMenu("Choose Files")
-        find("solo").tap()
+        find("solo06").tap()
         shot("43-file-picker")
         if app.buttons["Open"].firstMatch.waitForExistence(timeout: 4) { app.buttons["Open"].firstMatch.tap() }
         let asked = Date()
         while !cells.element(boundBy: 0).isHittable, Date().timeIntervalSince(asked) < 45 { usleep(500_000) }
-        print("error: (only a note) the Files screen took \(Int(Date().timeIntervalSince(asked))) s to close")
+        print("note: the Files screen took \(Int(Date().timeIntervalSince(asked))) s to close")
         sleep(2)
         shot("43b-after-open")
         cells.element(boundBy: 0).tap()
@@ -228,27 +228,33 @@ final class FlowTests: XCTestCase {
         shot("44-file-imported")
     }
 
-    /// Files one after another, which once left the second Files screen stuck after Open.
+    /// Files one after another. The simulator can't open the first few files it ever numbered ("Cannot get URL for
+    /// item ID did=3" in the system log), so the workflow makes a dozen and the tests use later ones.
     func testFilesAgain() {
         setUpCode("0258")
         openLibrary("0258")
-        for round in 1...3 {
+        for round in 1...4 {
             addMenu("Choose Files")
-            find("solo").tap()
+            let name = "solo0\(round + 5)"
+            find(name).tap()
             XCTAssertTrue(app.buttons["Open"].firstMatch.waitForExistence(timeout: 4))
             app.buttons["Open"].firstMatch.tap()
             let asked = Date()
-            while inPicker("solo").exists, Date().timeIntervalSince(asked) < 20 { usleep(500_000) }
-            print("error: (only a note) round \(round): the Files screen took \(Int(Date().timeIntervalSince(asked))) s to close")
-            if inPicker("solo").exists {
+            while inPicker(name).exists, Date().timeIntervalSince(asked) < 20 { usleep(500_000) }
+            print("note: round \(round): the Files screen took \(Int(Date().timeIntervalSince(asked))) s to close")
+            if inPicker(name).exists {
                 app.buttons["Open"].firstMatch.tap()
                 sleep(5)
-                print("error: (only a note) round \(round): after a second tap it is \(inPicker("solo").exists ? "still open" : "closed")")
+                print("note: round \(round): after a second tap it is \(inPicker(name).exists ? "still open" : "closed")")
             }
             shot("7\(round)-after-open")
-            XCTAssertFalse(inPicker("solo").exists)
+            XCTAssertFalse(inPicker(name).exists)
             if app.alerts.buttons["OK"].waitForExistence(timeout: 4) { app.alerts.buttons["OK"].tap() }
         }
+        cells.element(boundBy: 0).tap()
+        let position = app.staticTexts["viewer.position"]
+        XCTAssertTrue(position.waitForExistence(timeout: 5))
+        XCTAssertTrue(position.label.contains("of 44"), position.label)
     }
 
     /// The workflow puts "Holiday" (2 photos, and 1 more in "Beach") in the simulator's Files app first.

@@ -62,7 +62,7 @@ jobs:
           echo 2 >> "$files/Holiday/two.png"; echo 33 >> "$files/Holiday/Beach/three.png" # not exact copies
           if [ "${{ matrix.name }}" = zip ] || [ "${{ matrix.name }}" = again ]; then
             ditto -c -k --keepParent "$files/Holiday" "$files/Holiday.zip" && rm -r "$files/Holiday"
-            cp "$icon" "$files/solo.png"; echo 444 >> "$files/solo.png"
+            for n in 01 02 03 04 05 06 07 08 09 10 11 12; do cp "$icon" "$files/solo$n.png"; echo "number $n" >> "$files/solo$n.png"; done
           fi
           find "$files"
       - name: Test
@@ -71,7 +71,7 @@ jobs:
           xcodebuild -project Calculator.xcodeproj -scheme Calculator -configuration Debug \
             -destination "id=$UDID" -derivedDataPath build -resultBundlePath result.xcresult \
             -only-testing:"$ONLY" -parallel-testing-enabled NO CODE_SIGN_IDENTITY="-" test-without-building > test.log 2>&1 && ok=1 || ok=0
-          grep -E "error:|Test Case.*(passed|failed)|Executed|Fatal|crash" test.log | sort -u | head -100 || true
+          grep -E "error:|^note:|Test Case.*(passed|failed)|Executed|Fatal|crash" test.log | sort -u | head -100 || true
           [ $ok = 1 ]
       - name: Collect screenshots
         if: always()
