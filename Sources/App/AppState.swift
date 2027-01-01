@@ -89,7 +89,7 @@ final class AppState {
             gallery = GalleryModel(store: store, app: self)
             withAnimation(.snappy(duration: 0.3)) { screen = .gallery }
             calculator.reset()
-            watchFaceDown()
+            watchMotion()
         } catch {
             problem = error.localizedDescription
         }
@@ -115,7 +115,7 @@ final class AppState {
         withAnimation(animated ? .snappy(duration: 0.3) : nil) { screen = .calculator }
         self.gallery = nil
         if busyStores.isEmpty { Temporary.wipe() }
-        stopWatchingFaceDown()
+        stopWatchingMotion()
     }
 
     /// Erases the open library. Erasing the main one starts the app over.
@@ -152,21 +152,29 @@ final class AppState {
         shield.hide()
     }
 
-    // MARK: Face down
+    // MARK: Face down and shaking
 
-    func watchFaceDown() {
-        stopWatchingFaceDown()
-        guard screen == .gallery, Prefs.bool(Prefs.lockFaceDown), motion.isAccelerometerAvailable else { return }
+    func watchMotion() {
+        stopWatchingMotion()
+        let faceDown = Prefs.bool(Prefs.lockFaceDown), shake = Prefs.bool(Prefs.shakeLock)
+        guard screen == .gallery, faceDown || shake, motion.isAccelerometerAvailable else { return }
         // Both signals are needed, or reading in bed with the phone overhead would lock it.
-        UIDevice.current.isProximityMonitoringEnabled = true
-        motion.accelerometerUpdateInterval = 0.2
+        if faceDown { UIDevice.current.isProximityMonitoringEnabled = true }
+        motion.accelerometerUpdateInterval = shake ? 0.05 : 0.2
+        var jolts: [Date] = []
         motion.startAccelerometerUpdates(to: .main) { [weak self] data, _ in
-            guard let z = data?.acceleration.z, z > 0.85 else { return }
-            MainActor.assumeIsolated { if UIDevice.current.proximityState { self?.lock(animated: false) } }
+            guard let a = data?.acceleration else { return }
+            MainActor.assumeIsolated {
+                if faceDown, a.z > 0.85, UIDevice.current.proximityState { self?.lock(animated: false); return }
+                // Several hard jolts within a second, so a bump or a step doesn't count.
+                guard shake, (a.x * a.x + a.y * a.y + a.z * a.z).squareRoot() > 2.3 else { return }
+                jolts = jolts.filter { $0.timeIntervalSinceNow > -1 } + [.now]
+                if jolts.count >= 3 { self?.lock(animated: false) }
+            }
         }
     }
 
-    private func stopWatchingFaceDown() {
+    private func stopWatchingMotion() {
         motion.stopAccelerometerUpdates()
         UIDevice.current.isProximityMonitoringEnabled = false
     }

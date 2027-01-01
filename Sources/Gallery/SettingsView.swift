@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.lockDelay) private var lockDelay = 0
     @AppStorage(Prefs.needsEquals) private var needsEquals = false
     @AppStorage(Prefs.lockFaceDown) private var lockFaceDown = false
+    @AppStorage(Prefs.shakeLock) private var shakeLock = false
     @AppStorage(Prefs.quickUnlock) private var quickUnlock = false
     @AppStorage(Prefs.afterImport) private var afterImport = "ask"
 
@@ -45,7 +46,9 @@ struct SettingsView: View {
                         Text("5 minutes").tag(300)
                     }
                     Toggle("Lock When Face Down", isOn: $lockFaceDown)
-                        .onChange(of: lockFaceDown) { app.watchFaceDown() }
+                        .onChange(of: lockFaceDown) { app.watchMotion() }
+                    Toggle("Lock When Shaken", isOn: $shakeLock)
+                        .onChange(of: shakeLock) { app.watchMotion() }
                 } header: { Text("Locking") } footer: {
                     Text("Face down: put the phone on a table screen-down and it goes back to the calculator. The app switcher always shows the calculator.")
                 }
