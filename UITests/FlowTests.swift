@@ -216,7 +216,11 @@ final class FlowTests: XCTestCase {
         find("solo").tap()
         shot("43-file-picker")
         if app.buttons["Open"].firstMatch.waitForExistence(timeout: 4) { app.buttons["Open"].firstMatch.tap() }
-        sleep(4)
+        let asked = Date()
+        while !cells.element(boundBy: 0).isHittable, Date().timeIntervalSince(asked) < 45 { usleep(500_000) }
+        print("error: (only a note) the Files screen took \(Int(Date().timeIntervalSince(asked))) s to close")
+        sleep(2)
+        shot("43b-after-open")
         cells.element(boundBy: 0).tap()
         let position = app.staticTexts["viewer.position"]
         XCTAssertTrue(position.waitForExistence(timeout: 5))
