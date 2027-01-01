@@ -4,8 +4,8 @@ on:
     inputs:
       groups:
         description: One machine per entry, each running its suites one after another
-        # Five, because that's how many Macs GitHub gives a free account at once. Balanced so they finish together.
-        default: '["gallery unit locking", "again", "zip backup", "folders drop", "paste face"]'
+        # Five, because that's how many Macs GitHub gives a free account at once. Balanced so they finish together. The Files app starts slowly on a new simulator, so paste goes last.
+        default: '["gallery unit locking", "again", "zip backup", "folders drop", "face paste"]'
       runner:
         description: macos-15, or macos-15-intel when those are busy
         default: macos-15
