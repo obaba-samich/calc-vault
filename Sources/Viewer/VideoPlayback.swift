@@ -93,14 +93,15 @@ final class VideoPlayback {
         time = 0
     }
 
+    // Setting a rate starts a paused player, and `isPlaying` lags a moment behind, so these ask the player itself.
     func setSpeed(_ value: Float) {
         speed = value
         player.defaultRate = value
-        if isPlaying { player.rate = value }
+        if player.rate != 0 { player.rate = value }
     }
 
     /// Temporary speed while a finger is held down.
-    func boost(_ on: Bool) { if isPlaying { player.rate = on ? 2 : speed } }
+    func boost(_ on: Bool) { if player.rate != 0 { player.rate = on ? 2 : speed } }
 
     func skip(_ seconds: Double) { seek(to: time + seconds, exact: true) }
 

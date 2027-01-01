@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1
+
+- Fixed: a video's sound kept playing after swiping to the next item.
+
+**Updating:** install it over the old version, signed the same way. Don't delete the app first, because that deletes your library.
+
 ## 1.2
 
 - iOS asks for everything at the start: Photos, camera, microphone and Face ID. If you're updating, it asks the first time you open your library.
