@@ -2,9 +2,10 @@ name: Tests
 on:
   workflow_dispatch:
     inputs:
-      suites:
-        description: Which suites to run
-        default: '["unit", "gallery", "locking", "folders", "zip", "paste", "drop", "backup", "again"]'
+      groups:
+        description: One machine per entry, each running its suites one after another
+        # Five, because that's how many Macs GitHub gives a free account at once. Balanced so they finish together.
+        default: '["gallery unit locking", "again", "zip backup", "folders drop", "paste face"]'
       runner:
         description: macos-15, or macos-15-intel when those are busy
         default: macos-15
@@ -14,16 +15,14 @@ on:
 jobs:
   test:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        name: ${{ fromJSON(inputs.suites) }}
-    name: ${{ matrix.name }}
+        suites: ${{ fromJSON(inputs.groups) }}
+    name: ${{ matrix.suites }}
     env:
-      HOMEBREW_NO_AUTO_UPDATE: 1
       SIGNED_AS: ${{ inputs.signed_as }}
-      ONLY: ${{ matrix.name == 'unit' && 'CalculatorTests' || matrix.name == 'gallery' && 'CalculatorUITests/FlowTests/testGallery' || matrix.name == 'folders' && 'CalculatorUITests/FlowTests/testFolderImport' || matrix.name == 'zip' && 'CalculatorUITests/FlowTests/testZipImport' || matrix.name == 'again' && 'CalculatorUITests/FlowTests/testFilesAgain' || matrix.name == 'paste' && 'CalculatorUITests/FlowTests/testFolderPaste' || matrix.name == 'drop' && 'CalculatorUITests/FlowTests/testFolderDrop' || matrix.name == 'backup' && 'CalculatorUITests/FlowTests/testBackup' || 'CalculatorUITests/FlowTests/testDecoyLockingAndRelaunch' }}
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
@@ -45,50 +44,16 @@ jobs:
           fi
           xcodebuild -project Calculator.xcodeproj -scheme Calculator -configuration Debug \
             -destination "id=$UDID" -derivedDataPath build $extra \
-            CODE_SIGN_IDENTITY="-" build-for-testing > build.log 2>&1 || true
+            CODE_SIGN_IDENTITY="-" COMPILER_INDEX_STORE_ENABLE=NO build-for-testing > build.log 2>&1 || true
           grep -E "(error|warning): " build.log | sort -u | head -80 || true
           grep -q "TEST BUILD SUCCEEDED" build.log
-      - name: Put a folder in the Files app
-        if: contains(fromJSON('["folders", "zip", "paste", "drop", "backup", "again"]'), matrix.name)
-        run: |
-          xcrun simctl bootstatus "$UDID" -b > /dev/null
-          xcrun simctl launch "$UDID" com.apple.DocumentsApp && sleep 10
-          xcrun simctl terminate "$UDID" com.apple.DocumentsApp
-          group=$(xcrun simctl get_app_container "$UDID" com.apple.DocumentsApp groups | grep FileProvider.LocalStorage | cut -f2)
-          files="$group/File Provider Storage"
-          mkdir -p "$files/Holiday/Beach"
-          icon=$(find Sources -name "*.png" | head -1)
-          cp "$icon" "$files/Holiday/one.png"; cp "$icon" "$files/Holiday/two.png"; cp "$icon" "$files/Holiday/Beach/three.png"
-          echo 2 >> "$files/Holiday/two.png"; echo 33 >> "$files/Holiday/Beach/three.png" # not exact copies
-          if [ "${{ matrix.name }}" = zip ] || [ "${{ matrix.name }}" = again ]; then
-            ditto -c -k --keepParent "$files/Holiday" "$files/Holiday.zip" && rm -r "$files/Holiday"
-            cp "$icon" "$files/cp-.png"; echo 1 >> "$files/cp-.png"
-            (cat "$icon"; echo 22) > "$files/cat-.png"; (cat "$icon"; echo 333) > "$files/cat2-.png"; (cat "$icon"; echo 4444) > "$files/extra1-.png"; (cat "$icon"; echo 666666) > "$files/extra2-.png"
-            sips -Z 300 "$icon" --out "$files/sips-.png" > /dev/null; sips -Z 200 "$icon" --out "$files/sips2-.png" > /dev/null
-            (cat "$icon"; echo 55555) > "$RUNNER_TEMP/moved-.png"; mv "$RUNNER_TEMP/moved-.png" "$files/"
-          fi
-          find "$files"
       - name: Test
-        run: |
-          xcrun simctl bootstatus "$UDID" -b > /dev/null
-          xcodebuild -project Calculator.xcodeproj -scheme Calculator -configuration Debug \
-            -destination "id=$UDID" -derivedDataPath build -resultBundlePath result.xcresult \
-            -only-testing:"$ONLY" -parallel-testing-enabled NO CODE_SIGN_IDENTITY="-" test-without-building > test.log 2>&1 && ok=1 || ok=0
-          grep -E "error:|^note:|Test Case.*(passed|failed)|Executed|Fatal|crash" test.log | sort -u | head -100 || true
-          [ $ok = 1 ]
-      - name: Collect screenshots
-        if: always()
-        run: |
-          mkdir -p shots
-          xcrun xcresulttool export attachments --path result.xcresult --output-path shots || true
-          cp ~/Library/Logs/DiagnosticReports/Calculator* shots/ 2>/dev/null || true
-          xcrun simctl spawn "$UDID" log show --last 6m --style compact --predicate 'process == "Calculator" OR process CONTAINS[c] "document" OR process CONTAINS[c] "files" OR process CONTAINS[c] "fileprovider"' 2>/dev/null | tail -c 30000000 | gzip > shots/system.log.gz || true
-          plutil -p build/Build/Products/Debug-iphonesimulator/Calculator.app/Info.plist > shots/info-plist.txt || true
-          find "$(xcrun simctl get_app_container "$UDID" com.obaba.calculator data)/Documents" > shots/documents.txt || true
-          cp test.log build.log shots/ 2>/dev/null || true
+        run: .github/suites.sh ${{ matrix.suites }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: shots-${{ matrix.name }}
-          path: shots
+          name: shots ${{ matrix.suites }}
+          path: |
+            shots
+            build.log
           retention-days: 5
