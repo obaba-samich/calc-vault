@@ -63,7 +63,7 @@ jobs:
           if [ "${{ matrix.name }}" = zip ] || [ "${{ matrix.name }}" = again ]; then
             ditto -c -k --keepParent "$files/Holiday" "$files/Holiday.zip" && rm -r "$files/Holiday"
             cp "$icon" "$files/cp-.png"; echo 1 >> "$files/cp-.png"
-            (cat "$icon"; echo 22) > "$files/cat-.png"; (cat "$icon"; echo 333) > "$files/cat2-.png"; (cat "$icon"; echo 4444) > "$files/solo06.png"
+            (cat "$icon"; echo 22) > "$files/cat-.png"; (cat "$icon"; echo 333) > "$files/cat2-.png"; (cat "$icon"; echo 4444) > "$files/extra1-.png"; (cat "$icon"; echo 666666) > "$files/extra2-.png"
             sips -Z 300 "$icon" --out "$files/sips-.png" > /dev/null; sips -Z 200 "$icon" --out "$files/sips2-.png" > /dev/null
             (cat "$icon"; echo 55555) > "$RUNNER_TEMP/moved-.png"; mv "$RUNNER_TEMP/moved-.png" "$files/"
           fi
