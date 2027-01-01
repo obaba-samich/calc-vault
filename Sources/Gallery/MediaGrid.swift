@@ -29,6 +29,7 @@ struct MediaGrid: View {
     let selection: GridSelection
 
     @AppStorage(Prefs.columns) private var columns = 3
+    @AppStorage(Prefs.wholeThumbs) private var wholeThumbs = false
     @State private var sections: [Section] = []
     @State private var pinchBase: Int?
     @State private var frames = Frames()
@@ -91,7 +92,7 @@ struct MediaGrid: View {
     }
 
     private func cell(_ item: MediaItem) -> some View {
-        GridCell(item: item, compact: columns > 4, selecting: selection.active,
+        GridCell(item: item, compact: columns > 4, whole: wholeThumbs, selecting: selection.active,
                  selected: selection.ids.contains(item.id),
                  daysLeft: place == .trash ? store.daysLeft(item) : nil)
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frames.byID[item.id] = $0 }

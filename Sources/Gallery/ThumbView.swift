@@ -4,13 +4,15 @@ import SwiftUI
 struct ThumbView: View {
     @Environment(VaultStore.self) private var store
     let id: UUID
+    /// Shows the whole picture with space around it instead of filling the frame.
+    var whole = false
     @State private var image: UIImage?
 
     var body: some View {
-        Color(white: 0.12)
+        Color(white: whole ? 0.06 : 0.12)
             .overlay {
                 if let shown = image ?? store.cachedThumb(id) {
-                    Image(uiImage: shown).resizable().scaledToFill()
+                    Image(uiImage: shown).resizable().aspectRatio(contentMode: whole ? .fit : .fill)
                 }
             }
             .clipped()
@@ -24,12 +26,13 @@ struct ThumbView: View {
 struct GridCell: View {
     let item: MediaItem
     let compact: Bool
+    var whole = false
     let selecting: Bool
     let selected: Bool
     var daysLeft: Int?
 
     var body: some View {
-        ThumbView(id: item.id)
+        ThumbView(id: item.id, whole: whole)
             .aspectRatio(1, contentMode: .fit)
             .overlay(alignment: .bottom) { if !compact, hasBadge { badges } }
             .overlay { if selected { Color.white.opacity(0.3) } }

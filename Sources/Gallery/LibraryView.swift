@@ -29,7 +29,7 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
 }
 
 enum LibrarySort: String, CaseIterable, Identifiable {
-    case newest = "Newest First", oldest = "Oldest First", added = "Recently Added", largest = "Largest First"
+    case newest = "Newest First", oldest = "Oldest First", added = "Recently Added", largest = "Largest First", name = "Name"
     var id: Self { self }
 
     func sort(_ items: [MediaItem]) -> [MediaItem] {
@@ -37,6 +37,7 @@ enum LibrarySort: String, CaseIterable, Identifiable {
         case .newest: return items
         case .oldest: return items.reversed()
         case .added: return items.sorted { $0.added > $1.added }
+        case .name: return items.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         case .largest: return items.sorted { $0.bytes > $1.bytes }
         }
     }
@@ -47,6 +48,7 @@ struct LibraryView: View {
     @Environment(VaultStore.self) private var store
     @State private var filter = LibraryFilter.all
     @AppStorage("sort") private var sort = LibrarySort.newest
+    @AppStorage(Prefs.wholeThumbs) private var wholeThumbs = false
     @State private var search = ""
     @State private var selection = GridSelection()
 
@@ -97,6 +99,7 @@ struct LibraryView: View {
                             Picker("Sort", selection: $sort) {
                                 ForEach(LibrarySort.allCases) { Text($0.rawValue).tag($0) }
                             }
+                            Toggle("Show Whole Pictures", systemImage: "aspectratio", isOn: $wholeThumbs)
                         } label: {
                             Image(systemName: filter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                         }
