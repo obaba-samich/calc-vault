@@ -62,7 +62,10 @@ jobs:
           echo 2 >> "$files/Holiday/two.png"; echo 33 >> "$files/Holiday/Beach/three.png" # not exact copies
           if [ "${{ matrix.name }}" = zip ] || [ "${{ matrix.name }}" = again ]; then
             ditto -c -k --keepParent "$files/Holiday" "$files/Holiday.zip" && rm -r "$files/Holiday"
-            for n in 01 02 03 04 05 06 07 08 09 10 11 12; do cp "$icon" "$files/solo$n.png"; echo "number $n" >> "$files/solo$n.png"; done
+            cp "$icon" "$files/cp-.png"; echo 1 >> "$files/cp-.png"
+            (cat "$icon"; echo 22) > "$files/cat-.png"; (cat "$icon"; echo 333) > "$files/cat2-.png"; (cat "$icon"; echo 4444) > "$files/solo06.png"
+            sips -Z 300 "$icon" --out "$files/sips-.png" > /dev/null; sips -Z 200 "$icon" --out "$files/sips2-.png" > /dev/null
+            (cat "$icon"; echo 55555) > "$RUNNER_TEMP/moved-.png"; mv "$RUNNER_TEMP/moved-.png" "$files/"
           fi
           find "$files"
       - name: Test

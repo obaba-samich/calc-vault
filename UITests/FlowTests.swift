@@ -228,33 +228,34 @@ final class FlowTests: XCTestCase {
         shot("44-file-imported")
     }
 
-    /// Files one after another. The simulator can't open the first few files it ever numbered ("Cannot get URL for
-    /// item ID did=3" in the system log), so the workflow makes a dozen and the tests use later ones.
+    /// Files one after another.
     func testFilesAgain() {
         setUpCode("0258")
         openLibrary("0258")
-        for round in 1...4 {
+        var added = 0
+        for name in ["cp", "cat", "sips", "moved", "cat2", "sips2"] {
             addMenu("Choose Files")
-            let name = "solo0\(round + 5)"
-            find(name).tap()
+            find(name + "-").tap()
             XCTAssertTrue(app.buttons["Open"].firstMatch.waitForExistence(timeout: 4))
             app.buttons["Open"].firstMatch.tap()
             let asked = Date()
-            while inPicker(name).exists, Date().timeIntervalSince(asked) < 20 { usleep(500_000) }
-            print("note: round \(round): the Files screen took \(Int(Date().timeIntervalSince(asked))) s to close")
-            if inPicker(name).exists {
-                app.buttons["Open"].firstMatch.tap()
-                sleep(5)
-                print("note: round \(round): after a second tap it is \(inPicker(name).exists ? "still open" : "closed")")
-            }
-            shot("7\(round)-after-open")
-            XCTAssertFalse(inPicker(name).exists)
-            if app.alerts.buttons["OK"].waitForExistence(timeout: 4) { app.alerts.buttons["OK"].tap() }
+            while inPicker(name + "-").exists, Date().timeIntervalSince(asked) < 15 { usleep(500_000) }
+            let stuck = inPicker(name + "-").exists
+            print("note: \(name): \(stuck ? "STUCK" : "closed") after \(Int(Date().timeIntervalSince(asked))) s")
+            shot("71-after-\(name)")
+            if stuck {
+                app.buttons["Deselect All"].firstMatch.tap()
+                sleep(1)
+                app.buttons["Cancel"].firstMatch.tap()
+            } else { added += 1 }
+            sleep(3)
+            if app.alerts.buttons["OK"].exists { app.alerts.buttons["OK"].tap() }
         }
         cells.element(boundBy: 0).tap()
         let position = app.staticTexts["viewer.position"]
         XCTAssertTrue(position.waitForExistence(timeout: 5))
-        XCTAssertTrue(position.label.contains("of 44"), position.label)
+        XCTAssertTrue(position.label.contains("of \(40 + added)"), position.label)
+        XCTAssertEqual(added, 6)
     }
 
     /// The workflow puts "Holiday" (2 photos, and 1 more in "Beach") in the simulator's Files app first.
