@@ -44,6 +44,10 @@ struct ViewerView: View {
             .presentationDetents([.medium, .large])
             .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         }
+        .fullScreenCover(item: $model.editing) { item in
+            PhotoEditor(item: item, album: { if case .album(let id) = model.place { id } else { nil } }())
+                .environment(store).environment(gallery)
+        }
         .sheet(isPresented: $model.showsInfo) { if let item = model.item { InfoSheet(item: item).environment(store) } }
     }
 
@@ -123,6 +127,10 @@ struct ViewerView: View {
                     Spacer()
                     tool(item.favorite ? "Unfavorite" : "Favorite", item.favorite ? "heart.fill" : "heart") { store.setFavorite([item.id], !item.favorite) }
                     Spacer()
+                    if item.kind == .photo || item.kind == .live {
+                        tool("Edit", "slider.horizontal.3") { model.editing = item }
+                        Spacer()
+                    }
                     tool("Info", "info.circle") { model.showsInfo = true }
                     Spacer()
                     tool("Delete", "trash") { store.moveToTrash([item.id]); gallery.show("Moved to Recently Deleted") }

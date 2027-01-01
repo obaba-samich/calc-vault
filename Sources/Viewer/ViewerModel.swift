@@ -12,6 +12,7 @@ final class ViewerModel: Identifiable {
     var showsControls = true
     var showsInfo = false
     var showsSettings = false
+    var editing: MediaItem?
     /// Bottom of the top bar and top of the bottom bar, in screen coordinates.
     var topEdge: CGFloat = 0
     var bottomEdge: CGFloat = 0
