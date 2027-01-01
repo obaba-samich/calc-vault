@@ -18,6 +18,8 @@ struct ImportSummary: Identifiable {
     let id = UUID()
     var added = 0
     var failed = 0
+    /// Files that were already in the library.
+    var copies = 0
     var reason: String?
     /// Originals of items that were encrypted, checked and saved.
     var originals: [String] = []
@@ -33,7 +35,7 @@ struct ImportSummary: Identifiable {
         var moved = false
     }
 
-    var isWorthShowing: Bool { failed > 0 || !originals.isEmpty || folders != nil }
+    var isWorthShowing: Bool { failed > 0 || copies > 0 || !originals.isEmpty || folders != nil }
 }
 
 extension VaultStore {
@@ -153,15 +155,23 @@ extension VaultStore {
             do {
                 let source = try await job.fetch()
                 defer { try? FileManager.default.removeItem(at: source.main.deletingLastPathComponent()) }
-                let item = try await add(source, to: job.folder.flatMap { made[$0.url] } ?? album)
+                let target = job.folder.flatMap { made[$0.url] } ?? album
+                let id: UUID
+                if let copy = await existing(source) {
+                    if let target { add([copy], to: target) }
+                    result.copies += 1
+                    id = copy
+                } else {
+                    id = try await add(source, to: target).id
+                    result.added += 1
+                }
                 // Made with its first item, so a folder where nothing works leaves no empty album.
                 if let folder = job.folder, made[folder.url] == nil {
-                    made[folder.url] = createAlbum(unusedAlbumName(folder.name), items: [item.id]).id
+                    made[folder.url] = createAlbum(unusedAlbumName(folder.name), items: [id]).id
                     result.folders?.albums += 1
                 }
-                result.added += 1
                 if job.removesFile, let file = job.file { try? FileManager.default.removeItem(at: file) }
-                if let id = job.assetID { result.originals.append(id) }
+                if let asset = job.assetID { result.originals.append(asset) }
             } catch {
                 result.failed += 1
                 result.reason = error.localizedDescription
@@ -186,6 +196,12 @@ extension VaultStore {
         if mode != "ask" { result.originals = [] }
         if result.isWorthShowing { summary = result }
         return result
+    }
+
+    private func existing(_ source: ImportSource) async -> UUID? {
+        guard Prefs.bool(Prefs.skipsCopies) else { return nil }
+        let items = library, blobs = blobs
+        return await Task.detached(priority: .userInitiated) { Copies.match(source, in: items, blobs: blobs) }.value
     }
 
     private func unusedAlbumName(_ name: String) -> String {

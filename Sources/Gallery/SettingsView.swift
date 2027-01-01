@@ -11,6 +11,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.shakeLock) private var shakeLock = false
     @AppStorage(Prefs.quickUnlock) private var quickUnlock = false
     @AppStorage(Prefs.readsText) private var readsText = true
+    @AppStorage(Prefs.skipsCopies) private var skipsCopies = true
     @AppStorage(Prefs.afterImport) private var afterImport = "ask"
 
     @State private var sheet: CodeSheet?
@@ -82,6 +83,7 @@ struct SettingsView: View {
                         Text("Always remove").tag("remove")
                         Text("Always keep").tag("keep")
                     }
+                    Toggle("Skip Duplicates", isOn: $skipsCopies)
                 }
 
                 Section("Library") {

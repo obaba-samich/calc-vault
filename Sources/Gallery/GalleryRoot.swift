@@ -69,10 +69,11 @@ struct GalleryRoot: View {
         case let count: "here, in \(count) new albums"
         }
         if summary.added > 0 { lines.append(summary.added == 1 ? "1 item is now hidden \(place)." : "\(summary.added) items are now hidden \(place).") }
+        if summary.copies > 0 { lines.append(summary.copies == 1 ? "1 item was already here." : "\(summary.copies) items were already here.") }
         if summary.failed > 0 { lines.append("\(summary.failed) couldn't be imported. \(summary.reason ?? "")") }
         if let folders = summary.folders {
             if folders.stopped { lines.append("Stopped before the end, so the rest wasn't imported.") }
-            else if summary.added == 0, summary.failed == 0 { lines.append("There were no photos or videos to import.") }
+            else if summary.added == 0, summary.copies == 0, summary.failed == 0 { lines.append("There were no photos or videos to import.") }
             if folders.skipped > 0 {
                 lines.append(folders.skipped == 1 ? "1 file isn't a photo or video and was skipped." : "\(folders.skipped) files aren't photos or videos and were skipped.")
             }

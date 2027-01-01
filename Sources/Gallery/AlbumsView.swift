@@ -45,6 +45,8 @@ struct AlbumsView: View {
                         }
                         Divider().padding(.leading, 52)
                     }
+                    NavigationLink { CopiesView() } label: { row("Duplicates", "plus.square.on.square", nil) }
+                    Divider().padding(.leading, 52)
                     NavigationLink(value: GridPlace.trash) { row("Recently Deleted", "trash", store.trash.count) }
                 }
                 .background(Color(white: 0.11), in: RoundedRectangle(cornerRadius: 14))
@@ -98,12 +100,12 @@ struct AlbumsView: View {
         .contentShape(Rectangle())
     }
 
-    private func row(_ title: String, _ icon: String, _ count: Int) -> some View {
+    private func row(_ title: String, _ icon: String, _ count: Int?) -> some View {
         HStack(spacing: 14) {
             Image(systemName: icon).foregroundStyle(.orange).frame(width: 26)
             Text(title).foregroundStyle(.white)
             Spacer()
-            Text("\(count)").foregroundStyle(.secondary)
+            if let count { Text("\(count)").foregroundStyle(.secondary) }
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 14).padding(.vertical, 13)
