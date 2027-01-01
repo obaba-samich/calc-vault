@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version to show, such as 1.2. Left empty, it's 1.1.<build number>, so every build still looks newer.
+        description: Version to show, such as 1.3. Left empty, it's 1.2.<build number>, so every build still looks newer.
         default: ''
 permissions:
   contents: write
@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 25
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
-      VERSION: ${{ inputs.version || format('1.1.{0}', github.run_number) }}
+      VERSION: ${{ inputs.version || format('1.2.{0}', github.run_number) }}
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
@@ -48,5 +48,10 @@ jobs:
           awk '/^## /{n++; next} n==1' CHANGELOG.md > notes.md
           grep -q '[a-z]' notes.md
           printf '\n---\nUnsigned IPA (com.obaba.calculator), iOS 17 or later. Sign it before installing.\n' >> notes.md
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest Calculator.ipa --target "$GITHUB_SHA" --title "Calculator $VERSION (build ${GITHUB_RUN_NUMBER})" --notes-file notes.md
+          # Tries again if the connection to GitHub drops.
+          for wait in 15 30 60 0; do
+            gh release delete latest --yes --cleanup-tag || true
+            gh release create latest Calculator.ipa --target "$GITHUB_SHA" --title "Calculator $VERSION (build ${GITHUB_RUN_NUMBER})" --notes-file notes.md && exit 0
+            sleep $wait
+          done
+          exit 1
