@@ -8,6 +8,9 @@ struct ImportJob {
     var assetID: String?
     /// Goes into a new album named after this folder.
     var folder: FolderScan.Folder?
+    /// Where it came from, and whether to delete it there once it's safely in.
+    var file: URL?
+    var removesFile = false
     var fetch: () async throws -> ImportSource
 }
 
@@ -26,6 +29,8 @@ struct ImportSummary: Identifiable {
         var skipped = 0
         var zipped = false
         var stopped = false
+        /// Imported files were removed from the app's folder in Files.
+        var moved = false
     }
 
     var isWorthShowing: Bool { failed > 0 || !originals.isEmpty || folders != nil }
@@ -40,21 +45,75 @@ extension VaultStore {
     /// Every folder with photos or videos directly inside it becomes its own album.
     func importFolders(_ roots: [URL]) async {
         await runImport { result in
-            let scan = await Task.detached(priority: .userInitiated) { FolderScan(roots) }.value
-            result.folders = .init(skipped: scan.skipped)
-            result.failed = scan.failed
-            result.reason = scan.reason
-            return scan.files.map { ImportFetch.job(file: $0.url, folder: $0.folder, root: $0.root) }
+            result.folders = .init()
+            return await self.gather(roots, album: nil, into: &result)
         }
     }
 
     /// Files picked in Files. The folders inside a zip become albums, unless everything goes into `album`.
     func importFiles(_ urls: [URL], album: UUID? = nil) async {
+        await runImport(album: album) { result in await self.gather(urls, album: album, into: &result) }
+        urls.forEach(Temporary.discard)
+    }
+
+    /// Whatever was copied, in Files or anywhere else. iOS hands copied folders over as copies, so this works
+    /// even when the app isn't allowed to open them.
+    func importPasted(_ providers: [NSItemProvider], album: UUID? = nil) async {
+        var copies: [URL] = []
         await runImport(album: album) { result in
             var jobs: [ImportJob] = []
-            for url in urls {
-                guard url.pathExtension.lowercased() == "zip" else { jobs.append(ImportFetch.job(file: url)); continue }
-                var found = result.folders ?? .init(zipped: true)
+            for provider in providers {
+                guard let type = ImportFetch.containerType(provider) else { jobs.append(ImportFetch.job(provider)); continue }
+                do {
+                    let copy = try await ImportFetch.load(provider, type)
+                    copies.append(copy.deletingLastPathComponent())
+                    jobs += await self.gather([copy], album: album, into: &result)
+                } catch {
+                    result.failed += 1
+                    result.reason = error.localizedDescription
+                }
+            }
+            return jobs
+        }
+        copies.forEach(Temporary.discard)
+    }
+
+    /// Takes in what was put in the app's own folder in Files. Each file is removed from there once its encrypted
+    /// copy is checked and saved; anything else stays.
+    func importDropped(from folder: URL = DropFolder.url) async {
+        let dropped = DropFolder.contents(folder)
+        let result = await runImport { result in
+            result.folders = .init(moved: true)
+            return await self.gather(dropped, album: nil, into: &result).map { job in
+                var job = job
+                job.removesFile = true
+                return job
+            }
+        }
+        // A zip goes only when everything inside it came through.
+        if let result, result.failed == 0, let folders = result.folders, folders.skipped == 0, !folders.stopped {
+            for zip in dropped where Self.isZip(zip) { try? FileManager.default.removeItem(at: zip) }
+        }
+        dropped.forEach(DropFolder.prune)
+    }
+
+    private static func isZip(_ url: URL) -> Bool { url.pathExtension.lowercased() == "zip" }
+
+    /// Folders and zips are looked through; anything else is taken as one photo or video.
+    private func gather(_ urls: [URL], album: UUID?, into result: inout ImportSummary) async -> [ImportJob] {
+        var jobs: [ImportJob] = []
+        for url in urls {
+            if url.hasDirectoryPath || (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                let scan = await Task.detached(priority: .userInitiated) { FolderScan([url]) }.value
+                var found = result.folders ?? .init()
+                found.skipped += scan.skipped
+                result.folders = found
+                result.failed += scan.failed
+                result.reason = scan.reason ?? result.reason
+                jobs += scan.files.map { ImportFetch.job(file: $0.url, folder: album == nil ? $0.folder : nil, root: $0.root) }
+            } else if Self.isZip(url) {
+                var found = result.folders ?? .init()
+                found.zipped = true
                 do {
                     let scan = try await Task.detached(priority: .userInitiated) { try ZipScan(url) }.value
                     found.skipped += scan.skipped
@@ -64,14 +123,16 @@ extension VaultStore {
                     result.reason = error.localizedDescription
                 }
                 result.folders = found
+            } else {
+                jobs.append(ImportFetch.job(file: url))
             }
-            return jobs
         }
-        urls.forEach(Temporary.discard)
+        return jobs
     }
 
-    private func runImport(album: UUID? = nil, find: (inout ImportSummary) async -> [ImportJob]) async {
-        guard !importer.isRunning else { return }
+    @discardableResult
+    private func runImport(album: UUID? = nil, find: (inout ImportSummary) async -> [ImportJob]) async -> ImportSummary? {
+        guard !importer.isRunning else { return nil }
         importer.isRunning = true
         importer.total = 0
         importer.done = 0
@@ -99,6 +160,7 @@ extension VaultStore {
                     result.folders?.albums += 1
                 }
                 result.added += 1
+                if job.removesFile, let file = job.file { try? FileManager.default.removeItem(at: file) }
                 if let id = job.assetID { result.originals.append(id) }
             } catch {
                 result.failed += 1
@@ -115,13 +177,15 @@ extension VaultStore {
         if let ended = whenImportEnds {
             whenImportEnds = nil
             if UserDefaults.standard.string(forKey: Prefs.afterImport) == "keep" { result.originals = [] }
-            return ended(result.isWorthShowing ? result : nil)
+            ended(result.isWorthShowing ? result : nil)
+            return result
         }
 
         let mode = UserDefaults.standard.string(forKey: Prefs.afterImport) ?? "ask"
         if mode == "remove", !result.originals.isEmpty { await removeOriginals(result.originals) }
         if mode != "ask" { result.originals = [] }
         if result.isWorthShowing { summary = result }
+        return result
     }
 
     private func unusedAlbumName(_ name: String) -> String {
@@ -150,7 +214,7 @@ enum ImportFetch {
     }
 
     static func job(file url: URL, folder: FolderScan.Folder? = nil, root: URL? = nil) -> ImportJob {
-        ImportJob(folder: folder) {
+        ImportJob(folder: folder, file: url) {
             if Temporary.owns(url) { return ImportSource(main: try take(url, moving: true)) }
             let owner = root ?? url
             let scoped = owner.startAccessingSecurityScopedResource()
@@ -223,7 +287,12 @@ enum ImportFetch {
         return PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject?.creationDate
     }
 
-    private static func load(_ provider: NSItemProvider, _ type: String) async throws -> URL {
+    /// The type to ask for when a whole folder or a zip was copied.
+    static func containerType(_ provider: NSItemProvider) -> String? {
+        provider.registeredTypeIdentifiers.first { UTType($0).map { $0.conforms(to: .folder) || $0.conforms(to: .zip) } ?? false }
+    }
+
+    static func load(_ provider: NSItemProvider, _ type: String) async throws -> URL {
         try await withCheckedThrowingContinuation { done in
             provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
                 // The file disappears when this block returns, so take it now.
@@ -238,7 +307,10 @@ enum ImportFetch {
         let folder = Temporary.folder()
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         var target = folder.appendingPathComponent(url.lastPathComponent)
-        if target.pathExtension.isEmpty, let ext = type.flatMap({ UTType($0)?.preferredFilenameExtension }) {
+        let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        // iOS may hand a folder over as a zip.
+        if !isFolder, let type, UTType(type)?.conforms(to: .folder) == true { target.appendPathExtension("zip") }
+        if !isFolder, target.pathExtension.isEmpty, let ext = type.flatMap({ UTType($0)?.preferredFilenameExtension }) {
             target.appendPathExtension(ext)
         }
         if moving, (try? files.moveItem(at: url, to: target)) != nil { return target }

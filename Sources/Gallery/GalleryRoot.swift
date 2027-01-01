@@ -4,6 +4,7 @@ struct GalleryRoot: View {
     @Environment(AppState.self) private var app
     @Environment(GalleryModel.self) private var gallery
     @Environment(VaultStore.self) private var store
+    @State private var waiting = 0
 
     var body: some View {
         @Bindable var gallery = gallery
@@ -25,6 +26,17 @@ struct GalleryRoot: View {
             overlays.zIndex(2)
         }
         .tint(.orange)
+        .task {
+            // The decoy never mentions these, or it would give away that there's something to hide.
+            guard gallery.isMain, store.summary == nil, !store.importer.isRunning else { return }
+            waiting = await Task.detached { DropFolder.waiting() }.value
+        }
+        .alert("Import from Files?", isPresented: Binding(get: { waiting > 0 }, set: { if !$0 { waiting = 0 } })) {
+            Button("Import and Remove") { Task { await store.importDropped() } }
+            Button("Not Now", role: .cancel) {}
+        } message: {
+            Text("\(waiting == 1 ? "1 file is" : "\(waiting) files are") waiting in the Calculator folder in Files. Each one is removed from there once it's safely hidden here.")
+        }
         .sheet(item: $gallery.albumPicker) { AlbumPicker(ids: $0.ids) }
         .confirmationDialog("Delete for good?", isPresented: present($gallery.toDelete), titleVisibility: .visible, presenting: gallery.toDelete) { selection in
             Button(selection.ids.count == 1 ? "Delete Item" : "Delete \(selection.ids.count) Items", role: .destructive) {
@@ -63,7 +75,9 @@ struct GalleryRoot: View {
             if folders.skipped > 0 {
                 lines.append(folders.skipped == 1 ? "1 file isn't a photo or video and was skipped." : "\(folders.skipped) files aren't photos or videos and were skipped.")
             }
-            if summary.added > 0 { lines.append(folders.zipped ? "The zip and the originals are still in Files." : "The originals are still in Files.") }
+            if folders.moved {
+                if summary.failed > 0 || folders.skipped > 0 { lines.append("What wasn't imported is still in the Calculator folder in Files.") }
+            } else if summary.added > 0 { lines.append(folders.zipped ? "The zip and the originals are still in Files." : "The originals are still in Files.") }
         }
         if !summary.originals.isEmpty {
             lines.append("Remove the originals from Photos? They stay in Photos' own Recently Deleted for 30 days unless you empty it.")

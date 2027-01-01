@@ -20,13 +20,10 @@ struct AddMenu: View {
             Button("Choose Files", systemImage: "folder") { pick(album == nil ? .files : .filesOnly) }
             if album == nil {
                 Button("Import Folder as Album", systemImage: "rectangle.stack.badge.plus") {
-                    if Signing.allowsFolders { pick(.folder) } else { explainZip() }
+                    if Signing.allowsFolders { pick(.folder) } else { explainFolders() }
                 }
             }
-            Button("Paste", systemImage: "doc.on.clipboard") {
-                let jobs = UIPasteboard.general.itemProviders.map { ImportFetch.job($0) }
-                if jobs.isEmpty { store.message = "There's no photo or video on the clipboard." } else { run(jobs) }
-            }
+            Button("Paste", systemImage: "doc.on.clipboard", action: paste)
         } label: {
             Image(systemName: "plus")
         }
@@ -50,13 +47,14 @@ struct AddMenu: View {
     }
 
     /// A UIKit message, because SwiftUI's would close the Files screen that its button opens.
-    private func explainZip() {
+    private func explainFolders() {
         let help = UIAlertController(
             title: "Import a Folder",
-            message: "Because of how this app was signed, iOS won't let it open folders. A zip works instead: in the Files app, hold the folder and tap Compress. Then come back here and choose the zip.",
+            message: "iOS won't let this copy of the app open folders directly. Pick one of these instead:\n\n1. In Files, hold the folder and tap Copy, then come back and tap Paste Folder.\n\n2. In Files, paste the folder into On My iPhone › Calculator, then open your library again.\n\n3. In Files, hold the folder and tap Compress, then choose the zip here.",
             preferredStyle: .alert)
-        help.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        help.addAction(UIAlertAction(title: "Paste Folder", style: .default) { _ in paste() })
         help.addAction(UIAlertAction(title: "Choose Zip", style: .default) { _ in pick(.zip) })
+        help.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         help.view.tintColor = .systemOrange
         Task {
             await UIApplication.shared.waitUntilClear()
@@ -69,6 +67,12 @@ struct AddMenu: View {
         FilePicker.show(kind) { urls in
             Task { if kind == .folder { await store.importFolders(urls) } else { await store.importFiles(urls, album: album) } }
         }
+    }
+
+    private func paste() {
+        let providers = UIPasteboard.general.itemProviders, store = store, album = album
+        guard !providers.isEmpty else { return store.message = "Nothing is copied. Copy a photo, video or folder first." }
+        Task { await store.importPasted(providers, album: album) }
     }
 
     private func run(_ jobs: [ImportJob]) {
