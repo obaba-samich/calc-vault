@@ -228,6 +228,29 @@ final class FlowTests: XCTestCase {
         shot("44-file-imported")
     }
 
+    /// Files one after another, which once left the second Files screen stuck after Open.
+    func testFilesAgain() {
+        setUpCode("0258")
+        openLibrary("0258")
+        for round in 1...3 {
+            addMenu("Choose Files")
+            find("solo").tap()
+            XCTAssertTrue(app.buttons["Open"].firstMatch.waitForExistence(timeout: 4))
+            app.buttons["Open"].firstMatch.tap()
+            let asked = Date()
+            while inPicker("solo").exists, Date().timeIntervalSince(asked) < 20 { usleep(500_000) }
+            print("error: (only a note) round \(round): the Files screen took \(Int(Date().timeIntervalSince(asked))) s to close")
+            if inPicker("solo").exists {
+                app.buttons["Open"].firstMatch.tap()
+                sleep(5)
+                print("error: (only a note) round \(round): after a second tap it is \(inPicker("solo").exists ? "still open" : "closed")")
+            }
+            shot("7\(round)-after-open")
+            XCTAssertFalse(inPicker("solo").exists)
+            if app.alerts.buttons["OK"].waitForExistence(timeout: 4) { app.alerts.buttons["OK"].tap() }
+        }
+    }
+
     /// The workflow puts "Holiday" (2 photos, and 1 more in "Beach") in the simulator's Files app first.
     func testFolderImport() {
         setUpCode("0258")
