@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2
+
+- iOS asks for everything at the start: Photos, camera, microphone and Face ID. If you're updating, it asks the first time you open your library.
+- Settings › Permissions shows what's on and links to iOS Settings.
+- Face ID settings: which key to hold (=, 0 or AC), how long to hold it (0.3 to 5 seconds), and whether it only works while the calculator shows 0.
+
+**Updating:** install it over the old version, signed the same way. Don't delete the app first, because that deletes your library.
+
 ## 1.1
 
 **Viewer**
