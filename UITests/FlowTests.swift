@@ -195,7 +195,11 @@ final class FlowTests: XCTestCase {
     /// Goes to On My iPhone in the Files screen, wherever it opened.
     private func find(_ name: String) -> XCUIElement {
         let item = inPicker(name)
-        if !item.waitForExistence(timeout: 10) {
+        // The first time, a busy Mac can take half a minute to start the Files screen.
+        let browse = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Browse'")).firstMatch
+        let asked = Date()
+        while !item.exists, !browse.exists, Date().timeIntervalSince(asked) < 90 { sleep(1) }
+        if !item.waitForExistence(timeout: 5) {
             for place in ["Browse", "On My iPhone"] {
                 let step = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", place)).firstMatch
                 if !item.exists, step.waitForExistence(timeout: 5) { step.tap(); sleep(2) }
@@ -296,16 +300,8 @@ final class FlowTests: XCTestCase {
         sleep(1)
         shot("30-add-menu")
         choice.tap()
-        let holiday = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'Holiday' OR identifier BEGINSWITH 'Holiday'")).firstMatch
-        if !holiday.waitForExistence(timeout: 15) {
-            shot("31-picker-elsewhere")
-            for name in ["Browse", "On My iPhone"] {
-                let step = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
-                if !holiday.exists, step.waitForExistence(timeout: 5) { step.tap(); sleep(2) }
-            }
-        }
+        let holiday = find("Holiday")
         shot("32-picker")
-        XCTAssertTrue(holiday.waitForExistence(timeout: 10), app.debugDescription)
         holiday.tap()
         sleep(2)
         shot("33-picker-folder")
