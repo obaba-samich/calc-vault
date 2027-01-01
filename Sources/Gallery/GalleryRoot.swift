@@ -5,6 +5,7 @@ struct GalleryRoot: View {
     @Environment(GalleryModel.self) private var gallery
     @Environment(VaultStore.self) private var store
     @State private var waiting = 0
+    @State private var asksPermissions = false
 
     var body: some View {
         @Bindable var gallery = gallery
@@ -30,7 +31,11 @@ struct GalleryRoot: View {
         .task {
             // The decoy never mentions these, or it would give away that there's something to hide.
             guard gallery.isMain, store.summary == nil, !store.importer.isRunning else { return }
-            waiting = await Task.detached { DropFolder.waiting() }.value
+            // Libraries from before 1.2 never saw the page during setup.
+            if Prefs.bool(Prefs.askedPermissions) { await lookForDropped() } else { asksPermissions = true }
+        }
+        .sheet(isPresented: $asksPermissions, onDismiss: { Task { await lookForDropped() } }) {
+            PermissionsPage { asksPermissions = false }.interactiveDismissDisabled()
         }
         .alert("Import from Files?", isPresented: Binding(get: { waiting > 0 }, set: { if !$0 { waiting = 0 } })) {
             Button("Import and Remove") { Task { await store.importDropped() } }
@@ -55,6 +60,10 @@ struct GalleryRoot: View {
         .alert("Heads up", isPresented: present($store.message), presenting: store.message) { _ in
             Button("OK") {}
         } message: { Text($0) }
+    }
+
+    private func lookForDropped() async {
+        waiting = await Task.detached { DropFolder.waiting() }.value
     }
 
     private func present<T>(_ value: Binding<T?>) -> Binding<Bool> {

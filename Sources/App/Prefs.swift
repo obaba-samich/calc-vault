@@ -15,6 +15,8 @@ enum Prefs {
     static let skipsCopies = "skipsCopies"      // don't import what is already here
     static let readsText = "readsText"          // find photos by the words in them
     static let shakeLock = "shakeLock"
+    static let askedPermissions = "askedPermissions"    // the page that asks for everything was shown
+    static let askedFaceID = "askedFaceID"
 
     // Viewer
     static let fitVideos = "fitVideos"          // shrink to fit between the bars while they show

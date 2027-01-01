@@ -14,6 +14,7 @@ enum DemoData {
         try? FileManager.default.removeItem(at: Passcodes.root) // no folder = fresh install
         if let domain = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: domain) }
         Prefs.register()
+        if arguments.contains("-skip-permissions") { UserDefaults.standard.set(true, forKey: Prefs.askedPermissions) }
     }
 
     static func fillIfAsked(_ store: VaultStore) async {

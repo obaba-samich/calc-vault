@@ -94,6 +94,10 @@ struct SettingsView: View {
                     }
                 }
 
+                Section {
+                    NavigationLink("Permissions") { PermissionSettings() }
+                } footer: { Text("Photos, camera, microphone and Face ID.") }
+
                 BackupSection()
 
                 Section("Library") {

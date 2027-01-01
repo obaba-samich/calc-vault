@@ -3,6 +3,7 @@ import SwiftUI
 struct SetupView: View {
     @Environment(AppState.self) private var app
     @State private var created: UnlockedVault?
+    @AppStorage(Prefs.askedPermissions) private var asked = false
 
     var body: some View {
         if created == nil {
@@ -14,6 +15,8 @@ struct SetupView: View {
                     return nil
                 } catch { return error.localizedDescription }
             }
+        } else if !asked {
+            PermissionsPage {}
         } else {
             VStack(spacing: 28) {
                 Spacer()

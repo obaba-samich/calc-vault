@@ -21,8 +21,8 @@ final class FlowTests: XCTestCase {
     private var display: String { app.staticTexts["display"].label }
     private var cells: XCUIElementQuery { app.descendants(matching: .any).matching(identifier: "cell") }
 
-    private func setUpCode(_ code: String, _ extra: String...) {
-        app.launchArguments = ["-reset", "-demo"] + extra
+    private func setUpCode(_ code: String, _ extra: String..., permissions: Bool = false) {
+        app.launchArguments = ["-reset", "-demo"] + extra + (permissions ? [] : ["-skip-permissions"])
         app.launch()
         XCTAssertTrue(app.buttons["pad.1"].waitForExistence(timeout: 20))
         shot("01-setup")
@@ -30,10 +30,31 @@ final class FlowTests: XCTestCase {
         pad(code)
         XCTAssertTrue(app.staticTexts["Type It Again"].waitForExistence(timeout: 5))
         pad(code)
+        if permissions { allowEverything() }
         XCTAssertTrue(app.buttons["setup.done"].waitForExistence(timeout: 10))
         shot("02-setup-done")
         app.buttons["setup.done"].tap()
         XCTAssertTrue(app.buttons["key.7"].waitForExistence(timeout: 5))
+    }
+
+    /// Says yes to every question iOS asks.
+    private func allowEverything() {
+        XCTAssertTrue(app.buttons["permissions.continue"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("80-permissions")
+        app.buttons["permissions.continue"].tap()
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let yes = board.buttons.matching(NSPredicate(format: "label IN {'Allow Full Access', 'Allow', 'OK'}")).firstMatch
+        var questions = 0
+        let start = Date()
+        while !app.buttons["setup.done"].exists, Date().timeIntervalSince(start) < 60 {
+            guard yes.waitForExistence(timeout: 2) else { continue }
+            questions += 1
+            shot("81-question-\(questions)")
+            yes.tap()
+            sleep(2)
+        }
+        XCTAssertEqual(questions, 4, "Photos, camera, microphone and Face ID")
     }
 
     private func openLibrary(_ code: String) {
