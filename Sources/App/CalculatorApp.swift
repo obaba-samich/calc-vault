@@ -28,7 +28,7 @@ struct RootView: View {
             case .setup:
                 SetupView().transition(.opacity)
             case .calculator:
-                CalculatorView(model: app.calculator, onKey: app.keyPressed, onHoldEquals: app.unlockWithFace)
+                CalculatorView(model: app.calculator, onKey: app.keyPressed, onHold: app.keyHeld)
                     .transition(.opacity)
             case .gallery:
                 if let gallery = app.gallery {

@@ -440,6 +440,49 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS '40 were already here'")).firstMatch.exists)
     }
 
+    /// Says yes to all permissions during setup, then opens with Face ID. The workflow keeps showing a matching face.
+    func testPermissionsAndFaceID() {
+        setUpCode("0258", permissions: true)
+        openLibrary("0258")
+        XCTAssertFalse(app.buttons["permissions.continue"].waitForExistence(timeout: 3), "only asked once")
+        app.tabBars.buttons["Settings"].tap()
+        let toggle = app.switches["Open with Face ID"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.switches.firstMatch.tap()
+        sleep(1)
+        let hold = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hold For'")).firstMatch
+        XCTAssertTrue(hold.waitForExistence(timeout: 5), app.debugDescription)
+        hold.tap()
+        XCTAssertTrue(app.buttons["2 seconds"].waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["2 seconds"].tap()
+        sleep(1)
+        app.switches["Only When It Shows 0"].switches.firstMatch.tap()
+        sleep(1)
+        shot("82-face-settings")
+        let permissions = app.buttons["Permissions"]
+        for _ in 0..<8 where !(permissions.exists && permissions.isHittable) { app.swipeUp() }
+        sleep(1)
+        permissions.tap()
+        XCTAssertTrue(app.navigationBars["Permissions"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("83-permission-settings")
+        app.tabBars.buttons["Library"].tap()
+        app.buttons["lock"].tap()
+
+        let equals = app.buttons["key.equals"], library = app.navigationBars["Library"]
+        XCTAssertTrue(equals.waitForExistence(timeout: 5))
+        equals.press(forDuration: 1)
+        XCTAssertFalse(library.waitForExistence(timeout: 5), "1 second is too short")
+        type("5")
+        equals.press(forDuration: 3)
+        XCTAssertFalse(library.waitForExistence(timeout: 5), "it shows 5")
+        keys("clear")
+        XCTAssertEqual(display, "0")
+        equals.press(forDuration: 3)
+        XCTAssertTrue(library.waitForExistence(timeout: 20))
+        shot("84-opened-with-face")
+    }
+
     func testDecoyLockingAndRelaunch() {
         setUpCode("258013")
         openLibrary("258013")

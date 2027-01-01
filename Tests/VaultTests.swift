@@ -185,6 +185,22 @@ final class VaultTests: XCTestCase {
         }
     }
 
+    func testHoldingAKeyForFaceID() {
+        let defaults = UserDefaults.standard
+        defer { for key in [Prefs.holdKey, Prefs.holdOnZero] { defaults.removeObject(forKey: key) } }
+        XCTAssertTrue(HoldKey.opens(.equals, display: "0"))
+        XCTAssertTrue(HoldKey.opens(.equals, display: "1,234"))
+        XCTAssertFalse(HoldKey.opens(.clear, display: "0"))
+        defaults.set(true, forKey: Prefs.holdOnZero)
+        XCTAssertTrue(HoldKey.opens(.equals, display: "0"))
+        XCTAssertFalse(HoldKey.opens(.equals, display: "1,234"))
+        XCTAssertFalse(HoldKey.opens(.equals, display: "0."))
+        defaults.set(HoldKey.zero.rawValue, forKey: Prefs.holdKey)
+        XCTAssertTrue(HoldKey.opens(.digit(0), display: "0"))
+        XCTAssertFalse(HoldKey.opens(.digit(1), display: "0"))
+        XCTAssertFalse(HoldKey.opens(.equals, display: "0"))
+    }
+
     func testSigningCheck() {
         let profile = Data("junk<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>Entitlements</key><dict><key>application-identifier</key><string>TEAM1.com.some.app</string></dict></dict></plist>junk".utf8)
         XCTAssertEqual(Signing.appID(inProfile: profile), "TEAM1.com.some.app")

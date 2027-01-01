@@ -7,6 +7,33 @@ enum CalcKey: Hashable {
     case second, degrees, pi, e, random
 }
 
+/// The key to hold for Face ID.
+enum HoldKey: String, CaseIterable {
+    case equals, zero, clear
+
+    var key: CalcKey {
+        switch self {
+        case .equals: .equals
+        case .zero: .digit(0)
+        case .clear: .clear
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .equals: "="
+        case .zero: "0"
+        case .clear: "AC"
+        }
+    }
+
+    /// Whether holding `key` while the calculator shows `display` should ask for Face ID.
+    static func opens(_ key: CalcKey, display: String) -> Bool {
+        let chosen = HoldKey(rawValue: UserDefaults.standard.string(forKey: Prefs.holdKey) ?? "") ?? .equals
+        return key == chosen.key && (display == "0" || !Prefs.bool(Prefs.holdOnZero))
+    }
+}
+
 @MainActor @Observable
 final class CalculatorModel {
     private(set) var engine = CalculatorEngine()

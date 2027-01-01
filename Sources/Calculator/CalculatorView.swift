@@ -3,7 +3,8 @@ import SwiftUI
 struct CalculatorView: View {
     let model: CalculatorModel
     var onKey: (CalcKey) -> Void = { _ in }
-    var onHoldEquals: () -> Void = {}
+    var onHold: (CalcKey) -> Void = { _ in }
+    @AppStorage(Prefs.holdSeconds) private var holdSeconds = 0.6
 
     var body: some View {
         GeometryReader { geo in
@@ -128,9 +129,8 @@ struct CalculatorView: View {
                 .padding(.trailing, 0)
         }
         .buttonStyle(CalcButtonStyle(color: background(key, highlighted, scientific)))
-        .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in
-            if key == .equals { onHoldEquals() }
-        })
+        // A finger drifts a little during a long hold.
+        .simultaneousGesture(LongPressGesture(minimumDuration: holdSeconds, maximumDistance: 40).onEnded { _ in onHold(key) })
         .accessibilityLabel(accessibilityName(key))
         .accessibilityIdentifier("key.\(accessibilityName(key))")
     }

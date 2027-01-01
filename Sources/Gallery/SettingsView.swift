@@ -10,6 +10,9 @@ struct SettingsView: View {
     @AppStorage(Prefs.lockFaceDown) private var lockFaceDown = false
     @AppStorage(Prefs.shakeLock) private var shakeLock = false
     @AppStorage(Prefs.quickUnlock) private var quickUnlock = false
+    @AppStorage(Prefs.holdKey) private var holdKey = HoldKey.equals.rawValue
+    @AppStorage(Prefs.holdSeconds) private var holdSeconds = 0.6
+    @AppStorage(Prefs.holdOnZero) private var holdOnZero = false
     @AppStorage(Prefs.readsText) private var readsText = true
     @AppStorage(Prefs.skipsCopies) private var skipsCopies = true
     @AppStorage(Prefs.afterImport) private var afterImport = "ask"
@@ -35,11 +38,23 @@ struct SettingsView: View {
                         Text("When code is typed").tag(false)
                         Text("After pressing =").tag(true)
                     }
-                    if gallery.isMain, Passcodes.biometricsAvailable {
-                        Toggle("Face ID", isOn: Binding(get: { quickUnlock }, set: setQuickUnlock))
+                } header: { Text("Code") }
+
+                if gallery.isMain, Passcodes.biometricsAvailable {
+                    Section {
+                        Toggle("Open with Face ID", isOn: Binding(get: { quickUnlock }, set: setQuickUnlock))
+                        if quickUnlock {
+                            Picker("Key to Hold", selection: $holdKey) {
+                                ForEach(HoldKey.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                            }
+                            Picker("Hold For", selection: $holdSeconds) {
+                                ForEach([0.3, 0.6, 1, 2, 3, 5], id: \.self) { Text(seconds($0)).tag($0) }
+                            }
+                            Toggle("Only When It Shows 0", isOn: $holdOnZero)
+                        }
+                    } header: { Text("Face ID") } footer: {
+                        Text(quickUnlock ? holdHelp : "Hold a key on the calculator to open your library with Face ID. Your code keeps working.")
                     }
-                } header: { Text("Code") } footer: {
-                    if gallery.isMain, Passcodes.biometricsAvailable { Text("With Face ID on, hold the = key to open your library.") }
                 }
 
                 Section {
@@ -137,6 +152,14 @@ struct SettingsView: View {
                 }
             } message: { Text("Anything saved in it is deleted for good.") }
         }
+    }
+
+    private func seconds(_ value: Double) -> String { value == 1 ? "1 second" : "\(value.formatted()) seconds" }
+
+    private var holdHelp: String {
+        let key = (HoldKey(rawValue: holdKey) ?? .equals).title
+        return "Hold \(key) on the calculator for \(seconds(holdSeconds)) to open your library. "
+            + (holdOnZero ? "It only works while the calculator shows 0." : "It works whatever the calculator shows.")
     }
 
     private func attempt(_ work: () throws -> Void) {

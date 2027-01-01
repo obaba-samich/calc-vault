@@ -5,7 +5,10 @@ enum Prefs {
     static let lockDelay = "lockDelay"          // seconds, 0 = right away
     static let needsEquals = "needsEquals"      // open on "=" instead of on the last digit
     static let lockFaceDown = "lockFaceDown"
-    static let quickUnlock = "quickUnlock"      // Face ID by holding "="
+    static let quickUnlock = "quickUnlock"      // Face ID by holding a key
+    static let holdKey = "holdKey"              // a HoldKey
+    static let holdSeconds = "holdSeconds"
+    static let holdOnZero = "holdOnZero"        // only while the calculator shows 0
     static let muted = "muted"
     static let autoplay = "autoplay"
     static let loop = "loop"
@@ -32,6 +35,7 @@ enum Prefs {
     static func register() {
         UserDefaults.standard.register(defaults: [
             lockDelay: 0, needsEquals: false, lockFaceDown: false, quickUnlock: false,
+            holdKey: HoldKey.equals.rawValue, holdSeconds: 0.6, holdOnZero: false,
             muted: true, autoplay: true, loop: true, afterImport: "ask", columns: 3,
             wholeThumbs: false, skipsCopies: true, readsText: true, shakeLock: false,
             fitVideos: true, fitPhotos: true, clearBars: true, showsStrip: true, skipSeconds: 10, resumes: true,

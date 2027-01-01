@@ -69,8 +69,8 @@ final class AppState {
         }
     }
 
-    func unlockWithFace() {
-        guard Prefs.bool(Prefs.quickUnlock) else { return }
+    func keyHeld(_ key: CalcKey) {
+        guard Prefs.bool(Prefs.quickUnlock), HoldKey.opens(key, display: calculator.engine.display(digits: 9)) else { return }
         Task { if let vault = await passcodes.unlockWithBiometrics() { await open(vault) } }
     }
 

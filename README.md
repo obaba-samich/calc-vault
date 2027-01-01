@@ -4,7 +4,7 @@ An iPhone calculator that hides a photo and video gallery. It works as a normal 
 
 ## What it does
 - **Calculator:** operator precedence, repeat equals, percent, brackets, memory and scientific functions.
-- **Your code:** 4, 6 or 8 digits, chosen on first launch. Type it on the calculator to open the gallery. Optional Face ID by holding `=`.
+- **Your code:** 4, 6 or 8 digits, chosen on first launch. Type it on the calculator to open the gallery. Optional Face ID by holding a key; which key, for how long, and whether the display has to show 0 are settings.
 - **Gallery:** month sections, pinch to resize, drag to select, search (names, captions, dates, and words in photos), filters, albums, a duplicate finder, favorites, captions, 30-day Recently Deleted.
 - **Viewer:** swipe between items, pinch or double-tap to zoom, see-through filmstrip, pull down to close, swipe up for info, slideshow. Pictures and videos shrink to fit between the controls while those are showing. All of it can be changed in the viewer's settings.
 - **Editor:** crop, turn, mirror, adjust and filter photos. Saves a copy, the original stays.
