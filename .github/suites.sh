@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs the given test suites one after another on the booted simulator ($UDID). Each one starts with a fresh app.
 # Results go to shots/<suite>/.
-folder="" failed=""
+folder="" face="" failed=""
 
 # Puts photos in the Files app: a "Holiday" folder (2 photos, 1 more in "Beach"), or that folder as a zip plus loose photos.
 files() {
@@ -32,6 +32,8 @@ files() {
 
 # Sets up Face ID on the simulator and keeps showing it a matching face.
 face() {
+  [ -n "$face" ] && return
+  face=1
   xcrun simctl spawn "$UDID" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
   xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit.enrollmentChanged
   while true; do xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.match; sleep 2; done > /dev/null 2>&1 &
@@ -45,6 +47,7 @@ for suite in "$@"; do
     gallery) only=CalculatorUITests/FlowTests/testGallery ;;
     locking) only=CalculatorUITests/FlowTests/testDecoyLockingAndRelaunch ;;
     face) only=CalculatorUITests/FlowTests/testPermissionsAndFaceID; face ;;
+    update) only=CalculatorUITests/FlowTests/testPermissionsAfterUpdating; face ;;
     folders) only=CalculatorUITests/FlowTests/testFolderImport; files folder ;;
     paste) only=CalculatorUITests/FlowTests/testFolderPaste; files folder ;;
     drop) only=CalculatorUITests/FlowTests/testFolderDrop; files folder ;;

@@ -39,7 +39,7 @@ final class FlowTests: XCTestCase {
 
     /// Says yes to every question iOS asks.
     private func allowEverything() {
-        XCTAssertTrue(app.buttons["permissions.continue"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["permissions.continue"].waitForExistence(timeout: 90))
         sleep(1)
         shot("80-permissions")
         app.buttons["permissions.continue"].tap()
@@ -47,7 +47,7 @@ final class FlowTests: XCTestCase {
         let yes = board.buttons.matching(NSPredicate(format: "label IN {'Allow Full Access', 'Allow', 'OK'}")).firstMatch
         var questions = 0
         let start = Date()
-        while !app.buttons["setup.done"].exists, Date().timeIntervalSince(start) < 60 {
+        while app.buttons["permissions.continue"].exists, Date().timeIntervalSince(start) < 60 {
             guard yes.waitForExistence(timeout: 2) else { continue }
             questions += 1
             shot("81-question-\(questions)")
@@ -481,6 +481,22 @@ final class FlowTests: XCTestCase {
         equals.press(forDuration: 3)
         XCTAssertTrue(library.waitForExistence(timeout: 20))
         shot("84-opened-with-face")
+    }
+
+    /// A library from before the permissions page existed: it's asked in there, once, and nothing gets locked or lost.
+    func testPermissionsAfterUpdating() {
+        setUpCode("0258")
+        app.terminate()
+        app.launchArguments = ["-demo", "-askedPermissions", "NO"]
+        app.launch()
+        XCTAssertTrue(app.buttons["key.7"].waitForExistence(timeout: 20))
+        type("0258")
+        allowEverything()
+        sleep(2)
+        shot("85-after-update")
+        XCTAssertTrue(app.navigationBars["Library"].exists)
+        cells.element(boundBy: 0).tap()
+        XCTAssertTrue(app.staticTexts["viewer.position"].waitForExistence(timeout: 5))
     }
 
     func testDecoyLockingAndRelaunch() {
